@@ -30,10 +30,15 @@ import '../providers/sales_provider.dart';
 import '../../../../shared/widgets/list_count_bar.dart';
 import '../../../../shared/widgets/module_title.dart';
 import '../../../../shared/widgets/pill_segmented_control.dart';
+import '../../channels/domain/sales_channel.dart';
+import '../../channels/presentation/channel_view.dart';
 
 class SalesPage extends ConsumerStatefulWidget {
   final bool fromMasters;
-  const SalesPage({super.key, this.fromMasters = false});
+
+  /// The channel tab from the URL (?channel=meesho); Own Sale when null.
+  final String? channel;
+  const SalesPage({super.key, this.fromMasters = false, this.channel});
 
   @override
   ConsumerState<SalesPage> createState() => _SalesPageState();
@@ -132,6 +137,8 @@ class _SalesPageState extends ConsumerState<SalesPage> {
         : ref.watch(saleResultsProvider(query));
     // Loads the filter choices ahead of the sheet opening.
     ref.watch(listFilterOptionsProvider(ApiEndpoints.sales));
+    final channel = SalesChannel.byId(widget.channel);
+    final own = channel == SalesChannel.own;
 
     return Scaffold(
       extendBody: true,
@@ -268,7 +275,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
               )
             : ModuleTitle(title: 'Sales', subtitle: 'Invoices and sales'),
         actions: [
-          if (ref.watch(moduleAccessProvider('Sales')).create)
+          if (own && ref.watch(moduleAccessProvider('Sales')).create)
             GestureDetector(
               onTap: () => context.push(
                 AppRouter.createSale,
@@ -312,108 +319,146 @@ class _SalesPageState extends ConsumerState<SalesPage> {
       ),
       body: Column(
         children: [
-          // Search bar
-          SearchFilterBar(
-            controller: _searchCtrl,
-            hintText: 'Search',
-            onChanged: _onSearch,
-            filterActive: _filters.values.any((v) => v != null),
-            onFilter: () => _openFilter(salesAsync.valueOrNull ?? const []),
+          _ChannelTabs(
+            value: channel,
+            // In the URL, so the tab survives a refresh.
+            onChanged: (c) => context.replace(
+              Uri(
+                path: AppRouter.sales,
+                queryParameters: c == SalesChannel.own
+                    ? null
+                    : {'channel': c.id},
+              ).toString(),
+              extra: widget.fromMasters ? 'masters' : null,
+            ),
           ),
-          const SuperAdminCompanyFilterBar(),
-          _BillTypeTabs(
-            value: _billType,
-            onChanged: (v) => setState(() => _billType = v),
-            gstCount: salesAsync.valueOrNull?.where((s) => s.isGst).length,
-            secondaryCount: salesAsync.valueOrNull
-                ?.where((s) => !s.isGst)
-                .length,
-          ),
+          if (!own) Expanded(child: ChannelView(channel: channel)),
+          if (own) ...[
+            // Search bar
+            SearchFilterBar(
+              controller: _searchCtrl,
+              hintText: 'Search',
+              onChanged: _onSearch,
+              filterActive: _filters.values.any((v) => v != null),
+              onFilter: () => _openFilter(salesAsync.valueOrNull ?? const []),
+            ),
+            const SuperAdminCompanyFilterBar(),
+            _BillTypeTabs(
+              value: _billType,
+              onChanged: (v) => setState(() => _billType = v),
+              gstCount: salesAsync.valueOrNull?.where((s) => s.isGst).length,
+              secondaryCount: salesAsync.valueOrNull
+                  ?.where((s) => !s.isGst)
+                  .length,
+            ),
 
-          // List
-          Expanded(
-            child: salesAsync.when(
-              skipError: true,
-              loading: () => const SkeletonListView(),
-              error: (e, _) => ErrorCard(
-                error: e,
-                onRetry: () => ref.invalidate(salesProvider),
-              ),
-              data: (all) {
-                final gst = _billType == BillType.gst;
-                final filtered = [
-                  for (final s in all)
-                    if (s.isGst == gst) s,
-                ];
+            // List
+            Expanded(
+              child: salesAsync.when(
+                skipError: true,
+                loading: () => const SkeletonListView(),
+                error: (e, _) => ErrorCard(
+                  error: e,
+                  onRetry: () => ref.invalidate(salesProvider),
+                ),
+                data: (all) {
+                  final gst = _billType == BillType.gst;
+                  final filtered = [
+                    for (final s in all)
+                      if (s.isGst == gst) s,
+                  ];
 
-                if (filtered.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          size: 56,
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.3),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          query.isEmpty
-                              ? (gst
-                                    ? 'No GST bills yet'
-                                    : 'No secondary bills yet')
-                              : 'No results',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
+                  if (filtered.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.receipt_long_outlined,
+                            size: 56,
+                            color: cs.onSurfaceVariant.withValues(alpha: 0.3),
                           ),
-                        ),
-                        if (query.isEmpty) ...[
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 16),
                           Text(
-                            'Tap + to create your first sale',
+                            query.isEmpty
+                                ? (gst
+                                      ? 'No GST bills yet'
+                                      : 'No secondary bills yet')
+                                : 'No results',
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
                               color: cs.onSurfaceVariant,
                             ),
                           ),
+                          if (query.isEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Tap + to create your first sale',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                  );
-                }
+                      ),
+                    );
+                  }
 
-                return Column(
-                  children: [
-                    ListCountBar(
-                      label: gst ? 'GST Bills' : 'Secondary Bills',
-                      count: filtered.length,
-                    ),
-                    Expanded(
-                      child: RefreshIndicator(
-                        // Pull down to reload.
-                        onRefresh: () => ref.refresh(salesProvider.future),
-                        child: ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                          itemCount: filtered.length,
-                          separatorBuilder: (context, i) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (_, i) =>
-                              _SaleCard(sale: filtered[i], index: i),
+                  return Column(
+                    children: [
+                      ListCountBar(
+                        label: gst ? 'GST Bills' : 'Secondary Bills',
+                        count: filtered.length,
+                      ),
+                      Expanded(
+                        child: RefreshIndicator(
+                          // Pull down to reload.
+                          onRefresh: () => ref.refresh(salesProvider.future),
+                          child: ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                            itemCount: filtered.length,
+                            separatorBuilder: (context, i) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (_, i) =>
+                                _SaleCard(sale: filtered[i], index: i),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// Own Sale · Meesho · Flipkart · Amazon.
+class _ChannelTabs extends StatelessWidget {
+  final SalesChannel value;
+  final ValueChanged<SalesChannel> onChanged;
+  const _ChannelTabs({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+    child: PillSegmentedControl<SalesChannel>(
+      value: value,
+      height: 42,
+      onChanged: (c) {
+        if (c != value) onChanged(c);
+      },
+      segments: [
+        for (final c in SalesChannel.all) PillSegment(value: c, label: c.label),
+      ],
+    ),
+  );
 }
 
 class _SaleCard extends ConsumerWidget {

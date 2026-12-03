@@ -219,8 +219,10 @@ class AppRouter {
             path: _sub(sales, dashboard),
             builder: _guard(
               'Sales',
-              (context, state) =>
-                  SalesPage(fromMasters: state.extra == 'masters'),
+              (context, state) => SalesPage(
+                fromMasters: state.extra == 'masters',
+                channel: state.uri.queryParameters['channel'],
+              ),
             ),
             routes: [
               GoRoute(

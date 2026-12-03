@@ -1,0 +1,170 @@
+// What the channel API returns: upload previews, the last uploads and the
+// Meesho report. Money is in rupees; dates are "YYYY-MM-DD".
+
+double _d(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+double? _dn(Object? v) => v == null ? null : _d(v);
+int _i(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+Map<String, dynamic> _m(Object? v) =>
+    v is Map ? v.cast<String, dynamic>() : const {};
+List<Map<String, dynamic>> _l(Object? v) => [
+  for (final x in (v is List ? v : const [])) _m(x),
+];
+
+/// A row the server couldn't read, and why.
+class BadRow {
+  final int row;
+  final String? sheet;
+  final String? subOrderNo;
+  final String reason;
+  BadRow.fromJson(Map<String, dynamic> j)
+    : row = _i(j['row']),
+      sheet = j['sheet'] as String?,
+      subOrderNo = j['sub_order_no'] as String?,
+      reason = '${j['reason'] ?? ''}';
+}
+
+/// What a file holds (preview), or what was saved.
+class UploadResult {
+  final String kind;
+  final String fileName;
+  final int rowsFound;
+  final int adsFound;
+  final List<BadRow> badRows;
+  final List<String> warnings;
+
+  /// Rows written; null for a preview.
+  final int? saved;
+  UploadResult.fromJson(Map<String, dynamic> j)
+    : kind = '${j['kind'] ?? ''}',
+      fileName = '${j['file_name'] ?? ''}',
+      rowsFound = _i(j['rows_found']),
+      adsFound = _i(j['ads_found']),
+      badRows = [for (final b in _l(j['bad_rows'])) BadRow.fromJson(b)],
+      warnings = [for (final w in (j['warnings'] as List? ?? const [])) '$w'],
+      saved = j['saved'] == null ? null : _i(j['saved']);
+}
+
+class LastUpload {
+  final String fileName;
+  final int rowsSaved;
+  final int rowsSkipped;
+  final DateTime uploadedAt;
+  LastUpload.fromJson(Map<String, dynamic> j)
+    : fileName = '${j['file_name'] ?? ''}',
+      rowsSaved = _i(j['rows_saved']),
+      rowsSkipped = _i(j['rows_skipped']),
+      uploadedAt =
+          DateTime.tryParse('${j['uploaded_at']}')?.toLocal() ?? DateTime.now();
+}
+
+class BankDay {
+  final String date;
+  final bool received;
+  final int orders;
+  final double orderMoney;
+  final double adsCut;
+  final double youGet;
+  BankDay.fromJson(Map<String, dynamic> j)
+    : date = '${j['date']}',
+      received = j['status'] == 'received',
+      orders = _i(j['orders']),
+      orderMoney = _d(j['order_money']),
+      adsCut = _d(j['ads_cut']),
+      youGet = _d(j['you_get']);
+}
+
+class ChannelOrder {
+  final String subOrderNo;
+  final String? date;
+  final String? product;
+  final String? size;
+  final String? state;
+  final bool isAd;
+  final String status;
+  final String payment;
+  final String? paymentDate;
+  final double salePrice;
+  final double? meeshoPays;
+  ChannelOrder.fromJson(Map<String, dynamic> j)
+    : subOrderNo = '${j['sub_order_no']}',
+      date = j['date'] as String?,
+      product = j['product'] as String?,
+      size = j['size'] as String?,
+      state = j['state'] as String?,
+      isAd = j['is_ad'] == true,
+      status = '${j['status']}',
+      payment = '${j['payment']}',
+      paymentDate = j['payment_date'] as String?,
+      salePrice = _d(j['sale_price']),
+      meeshoPays = _dn(j['meesho_pays']);
+}
+
+class OrderTypeRow {
+  final String type;
+  final int orders;
+  final int delivered;
+  final double meeshoPays;
+  OrderTypeRow.fromJson(Map<String, dynamic> j)
+    : type = '${j['type']}',
+      orders = _i(j['orders']),
+      delivered = _i(j['delivered']),
+      meeshoPays = _d(j['meesho_pays']);
+}
+
+/// The Meesho report (GET /sales/channels/meesho/report).
+class MeeshoReport {
+  final bool empty;
+  final int? adsShare;
+  final double? leftPerPack;
+  final double received;
+  final double comingSoon;
+  final double afterDelivery;
+  final double adsCut;
+  final int orders;
+  final int delivered;
+  final double orderMoney;
+  final List<BankDay> bank;
+
+  /// Status → count, in display order (Needs check only when there are any).
+  final Map<String, int> statusCounts;
+
+  /// Per day: date and a count per status.
+  final List<Map<String, dynamic>> ordersByDate;
+  final int rtoOrders;
+  final double rtoSalesLost;
+  final double rtoCharge;
+  final double rtoAdWaste;
+  final List<ChannelOrder> rtoList;
+  final List<OrderTypeRow> adVsNormal;
+  final List<ChannelOrder> allOrders;
+
+  MeeshoReport.fromJson(Map<String, dynamic> j)
+    : empty = j['empty'] == true,
+      adsShare = _m(j['summary'])['ads_share'] == null
+          ? null
+          : _i(_m(j['summary'])['ads_share']),
+      leftPerPack = _dn(_m(j['kpis'])['left_per_pack']),
+      received = _d(_m(j['kpis'])['received']),
+      comingSoon = _d(_m(j['kpis'])['coming_soon']),
+      afterDelivery = _d(_m(j['kpis'])['after_delivery']),
+      adsCut = _d(_m(j['kpis'])['ads_cut']),
+      orders = _i(_m(j['kpis'])['orders']),
+      delivered = _i(_m(j['kpis'])['delivered']),
+      orderMoney = _d(_m(j['kpis'])['order_money']),
+      bank = [for (final b in _l(j['bank_payments'])) BankDay.fromJson(b)],
+      statusCounts = {
+        for (final e in _m(j['status_counts']).entries) e.key: _i(e.value),
+      },
+      ordersByDate = _l(j['orders_by_date']),
+      rtoOrders = _i(_m(j['rto'])['orders']),
+      rtoSalesLost = _d(_m(j['rto'])['sales_lost']),
+      rtoCharge = _d(_m(j['rto'])['meesho_charge']),
+      rtoAdWaste = _d(_m(j['rto'])['ad_waste_estimate']),
+      rtoList = [
+        for (final o in _l(_m(j['rto'])['list'])) ChannelOrder.fromJson(o),
+      ],
+      adVsNormal = [
+        for (final r in _l(j['ad_vs_normal'])) OrderTypeRow.fromJson(r),
+      ],
+      allOrders = [for (final o in _l(j['orders'])) ChannelOrder.fromJson(o)];
+}

@@ -21,6 +21,10 @@ String rupeesExact(double v) {
   return '$sign₹$s';
 }
 
+/// ₹ amount always with paise: ₹1,183.10 · −₹58.86.
+String rupeesPaise(double v) =>
+    '${v < 0 ? '−' : ''}₹${_inrExact.format(v.abs())}';
+
 /// ₹ amount as short as possible, for chart labels: ₹950 · ₹6.2K · ₹62K ·
 /// ₹1.2L · ₹3.4Cr.
 String rupeesShort(double v) {

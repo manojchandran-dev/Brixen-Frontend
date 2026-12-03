@@ -146,6 +146,9 @@ class ApiEndpoints {
   static String saleById(String id) => '/api/v1/sales/$id';
   static String saleStep2(String id) => '/api/v1/sales/$id/step2';
   static String saleItems(String id) => '/api/v1/sales/$id/items';
+  // Online sales channels (Meesho...): uploads and report.
+  static String salesChannel(String channel, String path) =>
+      '/api/v1/sales/channels/$channel/$path';
   static String productById(String id) => '/api/v1/products/$id';
   static String productStep2(String id) => '/api/v1/products/$id/step2';
   static String productStep3(String id) => '/api/v1/products/$id/step3';
