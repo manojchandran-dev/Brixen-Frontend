@@ -31,6 +31,7 @@ import '../../../../shared/widgets/list_count_bar.dart';
 import '../../../../shared/widgets/module_title.dart';
 import '../../../../shared/widgets/pill_segmented_control.dart';
 import '../../channels/domain/sales_channel.dart';
+import '../../channels/presentation/channel_upload_sheet.dart';
 import '../../channels/presentation/channel_view.dart';
 
 class SalesPage extends ConsumerStatefulWidget {
@@ -275,15 +276,19 @@ class _SalesPageState extends ConsumerState<SalesPage> {
               )
             : ModuleTitle(title: 'Sales', subtitle: 'Invoices and sales'),
         actions: [
-          if (own && ref.watch(moduleAccessProvider('Sales')).create)
+          // + is a new bill on Own Sale, and the upload sheet on a channel.
+          if (!channel.comingSoon &&
+              ref.watch(moduleAccessProvider('Sales')).create)
             GestureDetector(
-              onTap: () => context.push(
-                AppRouter.createSale,
-                extra: {
-                  'fromMasters': widget.fromMasters,
-                  'billType': _billType,
-                },
-              ),
+              onTap: () => own
+                  ? context.push(
+                      AppRouter.createSale,
+                      extra: {
+                        'fromMasters': widget.fromMasters,
+                        'billType': _billType,
+                      },
+                    )
+                  : showChannelUploadSheet(context, ref, channel),
               child: Container(
                 margin: const EdgeInsets.fromLTRB(0, 8, 16, 8),
                 width: 38,

@@ -142,7 +142,7 @@ Widget _app(String? channel, {MeeshoReport? report}) => ProviderScope(
   child: MaterialApp(home: SalesPage(channel: channel)),
 );
 
-// The page's own list (the report's tables scroll sideways too).
+// The page's own list (some report parts scroll sideways too).
 final _vertical = find
     .byWidgetPredicate(
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
@@ -170,42 +170,98 @@ void main() {
     expect(find.text('Orders file'), findsNothing);
   });
 
-  testWidgets('Meesho tab: three upload cards, summary and money in paise', (
+  testWidgets(
+    'Meesho tab: upload strip, + opens the upload sheet, report as cards',
+    (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_app('meesho'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+      // No upload cards on the page: a strip of what's uploaded.
+      expect(find.text('Orders file'), findsNothing);
+      expect(find.text('3 Dec'), findsOneWidget);
+      expect(find.text('Not uploaded'), findsNWidgets(2));
+      expect(
+        find.textContaining('Ads took 34% of your order money'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('leaves you ₹146.09'), findsOneWidget);
+      expect(find.text('₹1,183.10'), findsOneWidget);
+      expect(find.text('₹357.05'), findsOneWidget);
+      // Own Sale's list isn't on this tab.
+      expect(find.text('₹9,450'), findsNothing);
+
+      // + opens the sheet with the three uploads.
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Upload Meesho files'), findsOneWidget);
+      expect(find.text('Orders file'), findsOneWidget);
+      expect(find.text('Payment file — Paid'), findsOneWidget);
+      expect(find.text('Payment file — Upcoming'), findsOneWidget);
+      expect(find.text('Not uploaded yet'), findsNWidgets(2));
+      expect(find.textContaining('Last: 3 Dec'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10)); // close the sheet
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('−₹58.86').first,
+        300,
+        scrollable: _vertical,
+      );
+      expect(find.text('25 Nov 2026'), findsOneWidget);
+      expect(
+        find.textContaining('taken from your next payment'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.textContaining('#92701763'),
+        300,
+        scrollable: _vertical,
+      );
+      // Grouped by day; a card: last 8 digits, pills, what you get and when.
+      expect(
+        find.textContaining('Thu, 26 Nov', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('#92701763'), findsOneWidget);
+      expect(find.text('Scheduled'), findsOneWidget);
+      expect(find.text('You get · 9 Dec'), findsOneWidget);
+      expect(find.text('All · 1'), findsOneWidget);
+
+      // Search narrows the list.
+      await tester.enterText(find.byType(TextField), 'nothing like this');
+      await tester.pump();
+      expect(find.text('No orders match'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '2701763');
+      await tester.pump();
+      expect(find.text('#92701763'), findsOneWidget);
+
+      // Tap = the detail sheet, with the full order number and a copy button.
+      await tester.tap(find.text('#92701763'));
+      await tester.pumpAndSettle();
+      expect(find.text('357351925992701763_1'), findsOneWidget);
+      expect(find.byTooltip('Copy order number'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Meesho tab fits a small phone (360 wide), sheet included', (
     tester,
   ) async {
-    _phone(tester);
+    tester.view.physicalSize = const Size(360 * 3, 740 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_app('meesho'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(tester.takeException(), isNull);
-    expect(find.text('Orders file'), findsOneWidget);
-    expect(find.text('Payment file — Paid'), findsOneWidget);
-    expect(find.text('Payment file — Upcoming'), findsOneWidget);
-    expect(find.text('Not uploaded yet'), findsNWidgets(2));
-    expect(find.textContaining('Last uploaded: 3 Dec 2026'), findsOneWidget);
-    expect(
-      find.textContaining('Ads took 34% of your order money'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('leaves you ₹146.09'), findsOneWidget);
-    expect(find.text('₹1,183.10'), findsOneWidget);
-    expect(find.text('₹357.05'), findsOneWidget);
-    // Own Sale's list and + button aren't on this tab.
-    expect(find.text('₹9,450'), findsNothing);
-    expect(find.byIcon(Icons.add_rounded), findsNothing);
-
-    await tester.scrollUntilVisible(
-      find.text('−₹58.86').first,
-      300,
-      scrollable: _vertical,
-    );
-    expect(find.text('25 Nov 2026'), findsOneWidget);
-    expect(find.textContaining('taken from your next payment'), findsOneWidget);
-    await tester.scrollUntilVisible(
+    for (final f in [
+      find.textContaining('#92701763'),
       find.text('All orders'),
-      300,
-      scrollable: _vertical,
-    );
-    expect(find.text('…92701763'), findsOneWidget); // last 8 digits
+    ]) {
+      await tester.scrollUntilVisible(f, 300, scrollable: _vertical);
+    }
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Payment file — Upcoming'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -220,6 +276,7 @@ void main() {
       300,
       scrollable: _vertical,
     );
+    expect(find.text('Upload files'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -232,7 +289,9 @@ void main() {
         find.text('Coming soon — upload support will be added'),
         findsOneWidget,
       );
-      expect(find.text('Orders file'), findsNothing);
+      expect(find.text('Orders'), findsNothing);
+      // Nothing to upload yet: no +.
+      expect(find.byIcon(Icons.add_rounded), findsNothing);
     }
   });
 }

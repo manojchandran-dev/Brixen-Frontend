@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/error_state.dart';
 import '../../../../shared/widgets/skeleton.dart';
+import '../../../permissions/presentation/providers/module_access_provider.dart';
 import '../data/channel_datasource.dart';
 import '../domain/sales_channel.dart';
-import 'channel_upload_card.dart';
+import 'channel_upload_sheet.dart';
 import 'meesho_report_view.dart';
 
-/// An online channel's tab on the Sales page: its upload cards, then its
-/// report. A channel not supported yet shows the same layout as "Coming soon".
+/// An online channel's tab on the Sales page: a strip of what's been
+/// uploaded (tap = the upload sheet, also on the app bar's +), then the
+/// report. A channel not supported yet shows "Coming soon".
 class ChannelView extends ConsumerWidget {
   final SalesChannel channel;
   const ChannelView({super.key, required this.channel});
@@ -17,15 +19,12 @@ class ChannelView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (channel.comingSoon) return _ComingSoon(channel);
-    final lastAsync = ref.watch(channelUploadsProvider(channel.id));
-    void refresh() {
-      ref.invalidate(channelUploadsProvider(channel.id));
-      ref.invalidate(meeshoReportProvider);
-    }
+    final canUpload = ref.watch(moduleAccessProvider('Sales')).create;
+    void openUploads() => showChannelUploadSheet(context, ref, channel);
 
     return RefreshIndicator(
       onRefresh: () async {
-        refresh();
+        refreshChannel(ref, channel);
         // A failed reload shows in the report's error card.
         await ref
             .read(meeshoReportProvider.future)
@@ -33,20 +32,14 @@ class ChannelView extends ConsumerWidget {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
         children: [
-          for (final u in channel.uploads) ...[
-            ChannelUploadCard(
-              channel: channel,
-              upload: u,
-              last: lastAsync.valueOrNull?[u.kind],
-              lastLoading: lastAsync.isLoading && !lastAsync.hasValue,
-              onSaved: refresh,
-            ),
-            const SizedBox(height: 10),
-          ],
-          const SizedBox(height: 8),
-          _Report(channel),
+          ChannelUploadStrip(
+            channel: channel,
+            onOpen: canUpload ? openUploads : () {},
+          ),
+          const SizedBox(height: 14),
+          _Report(onUpload: canUpload ? openUploads : null),
         ],
       ),
     );
@@ -54,8 +47,8 @@ class ChannelView extends ConsumerWidget {
 }
 
 class _Report extends ConsumerWidget {
-  final SalesChannel channel;
-  const _Report(this.channel);
+  final VoidCallback? onUpload;
+  const _Report({this.onUpload});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,7 +75,7 @@ class _Report extends ConsumerWidget {
         error: e,
         onRetry: () => ref.invalidate(meeshoReportProvider),
       ),
-      data: (r) => MeeshoReportView(report: r),
+      data: (r) => MeeshoReportView(report: r, onUpload: onUpload),
     );
   }
 }
