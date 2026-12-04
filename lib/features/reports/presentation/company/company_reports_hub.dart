@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import 'company_report_pages.dart';
+import 'sales_channel_reports.dart';
 
 /// Company Reports: the seven reports on one page, one tab each — tap a tab
 /// or swipe sideways. Each tab has the date filter (shared across tabs) and
@@ -79,7 +80,7 @@ class CompanyReportsHub extends StatelessWidget {
           const Expanded(
             child: TabBarView(
               children: [
-                CompanySalesReport(),
+                SalesChannelReports(),
                 CompanyExpenseReport(),
                 CompanyProfitLossReport(),
                 CompanyCustomerReport(),

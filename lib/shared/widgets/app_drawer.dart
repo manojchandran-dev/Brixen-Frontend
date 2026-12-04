@@ -8,6 +8,7 @@ import '../../features/auth/domain/entities/user_role.dart';
 import '../../features/navigation/domain/entities/nav_module.dart';
 import '../../features/navigation/presentation/module_visuals.dart';
 import '../../features/navigation/presentation/providers/nav_modules_provider.dart';
+import '../../features/sales/channels/domain/sales_channel.dart';
 import 'error_state.dart';
 import 'skeleton.dart';
 
@@ -205,7 +206,12 @@ class AppDrawer extends ConsumerWidget {
                       ),
                       ...modules.where((m) => m.children.isNotEmpty),
                     ])
-                      if (m.children.isEmpty)
+                      if (_isSales(m))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _SalesSection(module: m),
+                        )
+                      else if (m.children.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: _DrawerTile(module: m),
@@ -321,17 +327,23 @@ void Function(BuildContext context) _destinationFor(NavModule module) {
 
 class _DrawerTile extends StatelessWidget {
   final NavModule module;
-  const _DrawerTile({required this.module});
+
+  /// Instead of going to the module (Sales opens its sub-modules).
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  const _DrawerTile({required this.module, this.onTap, this.trailing});
 
   @override
   Widget build(BuildContext context) {
     final visual = moduleVisualFor(module.name);
     final destination = _destinationFor(module);
     return GestureDetector(
-      onTap: () {
-        Navigator.of(context).pop();
-        destination(context);
-      },
+      onTap:
+          onTap ??
+          () {
+            Navigator.of(context).pop();
+            destination(context);
+          },
       behavior: HitTestBehavior.opaque,
       child: Container(
         decoration: BoxDecoration(
@@ -426,11 +438,12 @@ class _DrawerTile extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: AppColors.textHint.withValues(alpha: 0.6),
-                        ),
+                        trailing ??
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: AppColors.textHint.withValues(alpha: 0.6),
+                            ),
                       ],
                     ),
                   ),
@@ -510,21 +523,60 @@ class _MasterRowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final visual = moduleVisualFor(module.name);
+    return _SubRowTile(
+      name: module.name,
+      description: module.description ?? '',
+      icon: visual.icon,
+      color: visual.color,
+      go: _destinationFor(module),
+    );
+  }
+}
+
+/// A row nested under a group (Masters' children, Sales' sub-modules).
+class _SubRowTile extends StatelessWidget {
+  final String name;
+  final String description;
+  final IconData icon;
+  final Color color;
+  final void Function(BuildContext context) go;
+
+  /// The page that's open right now.
+  final bool selected;
+  const _SubRowTile({
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.color,
+    required this.go,
+    this.selected = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     // Same white-card + left-accent language as the modules above, kept
     // deliberately quieter (smaller icon, thinner accent, indented) so the
-    // hierarchy — nested under "Masters" — still reads at a glance.
-    final visual = moduleVisualFor(module.name);
-    final destination = _destinationFor(module);
+    // hierarchy — nested under its group — still reads at a glance.
+    final visual = (icon: icon, color: color);
     return GestureDetector(
       onTap: () {
         Navigator.of(context).pop();
-        destination(context);
+        go(context);
       },
       behavior: HitTestBehavior.opaque,
       child: Container(
         margin: const EdgeInsets.only(left: 12),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: selected
+              ? Color.alphaBlend(
+                  color.withValues(alpha: 0.08),
+                  AppColors.surface,
+                )
+              : AppColors.surface,
+          border: selected
+              ? Border.all(color: color.withValues(alpha: 0.35))
+              : null,
           borderRadius: BorderRadius.circular(15),
           boxShadow: AppColors.shadows([
             BoxShadow(
@@ -594,7 +646,7 @@ class _MasterRowTile extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                module.name,
+                                name,
                                 style: TextStyle(
                                   color: AppColors.ink,
                                   fontSize: 13.5,
@@ -603,7 +655,7 @@ class _MasterRowTile extends StatelessWidget {
                               ),
                               const SizedBox(height: 1),
                               Text(
-                                module.description ?? '',
+                                description,
                                 style: TextStyle(
                                   color: AppColors.textHint,
                                   fontSize: 11,
@@ -626,6 +678,99 @@ class _MasterRowTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+bool _isSales(NavModule m) =>
+    m.name.toLowerCase().replaceAll(RegExp(r'\s+'), '') == 'sales';
+
+/// The channel the open page shows, or null when Sales isn't open.
+SalesChannel? _openChannel(BuildContext context) {
+  final uri = GoRouter.maybeOf(
+    context,
+  )?.routerDelegate.currentConfiguration.uri;
+  if (uri == null || uri.path != AppRouter.sales) return null;
+  return SalesChannel.byId(uri.queryParameters['channel']);
+}
+
+/// Sales with its sub-modules: Own Sale, Meesho, Flipkart, Amazon. Tapping
+/// Sales opens or closes the list; it starts open while a Sales page is.
+class _SalesSection extends StatefulWidget {
+  final NavModule module;
+  const _SalesSection({required this.module});
+
+  @override
+  State<_SalesSection> createState() => _SalesSectionState();
+}
+
+class _SalesSectionState extends State<_SalesSection> {
+  late bool _open = _openChannel(context) != null;
+
+  static Color _colorOf(SalesChannel c, Color own) => switch (c.id) {
+    'meesho' => AppColors.accentViolet,
+    'flipkart' => AppColors.accentIndigo,
+    'amazon' => AppColors.accentGold,
+    _ => own,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final visual = moduleVisualFor(widget.module.name);
+    final current = _openChannel(context);
+    return Column(
+      children: [
+        _DrawerTile(
+          module: NavModule(
+            id: widget.module.id,
+            name: widget.module.name,
+            description: 'Own Sale, Meesho, Flipkart, Amazon',
+          ),
+          onTap: () => setState(() => _open = !_open),
+          trailing: AnimatedRotation(
+            turns: _open ? 0.25 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: AppColors.textHint.withValues(alpha: 0.6),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_open
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Column(
+                    children: [
+                      for (final c in SalesChannel.all)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 9),
+                          child: _SubRowTile(
+                            name: c.label,
+                            description: c.description,
+                            icon: c.icon,
+                            color: _colorOf(c, visual.color),
+                            selected: c == current,
+                            go: (context) => context.go(
+                              Uri(
+                                path: AppRouter.sales,
+                                queryParameters: c == SalesChannel.own
+                                    ? null
+                                    : {'channel': c.id},
+                              ).toString(),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }

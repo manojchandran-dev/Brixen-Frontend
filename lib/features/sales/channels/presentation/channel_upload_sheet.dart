@@ -13,6 +13,7 @@ final _when = DateFormat('d MMM, h:mm a');
 void refreshChannel(WidgetRef ref, SalesChannel channel) {
   ref.invalidate(channelUploadsProvider(channel.id));
   ref.invalidate(meeshoReportProvider);
+  ref.read(channelOrdersVersionProvider(channel.id).notifier).state++;
 }
 
 Color _kindColor(String kind) => switch (kind) {
@@ -32,13 +33,20 @@ Future<void> showChannelUploadSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    // Flush with the bottom of the screen, like the app's other sheets: only
+    // the top corners are rounded, and the phone's bottom bar is padding.
     builder: (sheet) => SafeArea(
+      bottom: false,
       child: Container(
-        margin: const EdgeInsets.all(12),
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          16 + MediaQuery.viewPaddingOf(sheet).bottom,
+        ),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
         ),
         // The upload runs on the page's context and ref: the sheet closes
         // as it starts.
@@ -331,16 +339,23 @@ Future<bool?> _showPreview(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    // Flush with the bottom of the screen, like the app's other sheets: only
+    // the top corners are rounded, and the phone's bottom bar is padding.
     builder: (sheet) => SafeArea(
+      bottom: false,
       child: Container(
-        margin: const EdgeInsets.all(12),
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(sheet).height * 0.8,
         ),
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        padding: EdgeInsets.fromLTRB(
+          18,
+          16,
+          18,
+          16 + MediaQuery.viewPaddingOf(sheet).bottom,
+        ),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -69,6 +69,20 @@ class ChannelDatasource {
         };
       });
 
+  /// One page of orders; [query] carries offset, limit, search, status,
+  /// payment, type, from, to and today (see the API).
+  Future<ChannelOrdersPage> orders(String channel, Map<String, String> query) =>
+      _call(
+        () async => ChannelOrdersPage.fromJson(
+          _data(
+            await _dio.get(
+              ApiEndpoints.salesChannel(channel, 'orders'),
+              queryParameters: query,
+            ),
+          ),
+        ),
+      );
+
   Future<MeeshoReport> meeshoReport() => _call(
     () async => MeeshoReport.fromJson(
       _data(await _dio.get(ApiEndpoints.salesChannel('meesho', 'report'))),
@@ -82,6 +96,11 @@ final channelUploadsProvider = FutureProvider.autoDispose
       (ref, channel) =>
           ref.read(channelDatasourceProvider).lastUploads(channel),
     );
+
+/// Bumped after an upload, so an open order list loads again.
+final channelOrdersVersionProvider = StateProvider.family<int, String>(
+  (ref, channel) => 0,
+);
 
 final meeshoReportProvider = FutureProvider.autoDispose<MeeshoReport>(
   (ref) => ref.read(channelDatasourceProvider).meeshoReport(),

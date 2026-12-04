@@ -85,6 +85,10 @@ class ChannelOrder {
   final String? paymentDate;
   final double salePrice;
   final double? meeshoPays;
+
+  /// False when the order is only in a payment file: those have no size or
+  /// customer state (they come from the Orders file).
+  final bool inOrdersFile;
   ChannelOrder.fromJson(Map<String, dynamic> j)
     : subOrderNo = '${j['sub_order_no']}',
       date = j['date'] as String?,
@@ -96,7 +100,35 @@ class ChannelOrder {
       payment = '${j['payment']}',
       paymentDate = j['payment_date'] as String?,
       salePrice = _d(j['sale_price']),
-      meeshoPays = _dn(j['meesho_pays']);
+      meeshoPays = _dn(j['meesho_pays']),
+      // Older servers don't send it: assume it was.
+      inOrdersFile = j['in_orders_file'] != false;
+}
+
+/// One page of a channel's order list (GET /sales/channels/:channel/orders):
+/// [orders] newest first, [total] matching orders, [hasMore] if there's a
+/// next page. [counts] are the date tabs' counts (all, today, week, month)
+/// after search and filters; [statuses] / [payments] are the filter choices.
+/// [empty] = nothing uploaded at all.
+class ChannelOrdersPage {
+  final bool empty;
+  final int total;
+  final bool hasMore;
+  final Map<String, int> counts;
+  final List<String> statuses;
+  final List<String> payments;
+  final List<ChannelOrder> orders;
+  ChannelOrdersPage.fromJson(Map<String, dynamic> j)
+    : empty = j['empty'] == true,
+      total = _i(j['total']),
+      hasMore = j['has_more'] == true,
+      counts = {
+        for (final e in ((j['counts'] as Map?) ?? const {}).entries)
+          '${e.key}': _i(e.value),
+      },
+      statuses = [for (final s in (j['statuses'] as List?) ?? const []) '$s'],
+      payments = [for (final s in (j['payments'] as List?) ?? const []) '$s'],
+      orders = [for (final o in _l(j['orders'])) ChannelOrder.fromJson(o)];
 }
 
 class OrderTypeRow {

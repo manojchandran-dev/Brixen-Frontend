@@ -37,7 +37,8 @@ import '../../channels/presentation/channel_view.dart';
 class SalesPage extends ConsumerStatefulWidget {
   final bool fromMasters;
 
-  /// The channel tab from the URL (?channel=meesho); Own Sale when null.
+  /// The Sales sub-module from the URL (?channel=meesho), picked in the
+  /// menu; Own Sale when null.
   final String? channel;
   const SalesPage({super.key, this.fromMasters = false, this.channel});
 
@@ -264,7 +265,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
                       ),
                     ),
                     Text(
-                      'Sales',
+                      channel.label,
                       style: TextStyle(
                         color: cs.onSurface,
                         fontSize: 15,
@@ -274,7 +275,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
                   ],
                 ),
               )
-            : ModuleTitle(title: 'Sales', subtitle: 'Invoices and sales'),
+            : ModuleTitle(title: channel.label, subtitle: channel.description),
         actions: [
           // + is a new bill on Own Sale, and the upload sheet on a channel.
           if (!channel.comingSoon &&
@@ -324,19 +325,6 @@ class _SalesPageState extends ConsumerState<SalesPage> {
       ),
       body: Column(
         children: [
-          _ChannelTabs(
-            value: channel,
-            // In the URL, so the tab survives a refresh.
-            onChanged: (c) => context.replace(
-              Uri(
-                path: AppRouter.sales,
-                queryParameters: c == SalesChannel.own
-                    ? null
-                    : {'channel': c.id},
-              ).toString(),
-              extra: widget.fromMasters ? 'masters' : null,
-            ),
-          ),
           if (!own) Expanded(child: ChannelView(channel: channel)),
           if (own) ...[
             // Search bar
@@ -442,28 +430,6 @@ class _SalesPageState extends ConsumerState<SalesPage> {
       ),
     );
   }
-}
-
-/// Own Sale · Meesho · Flipkart · Amazon.
-class _ChannelTabs extends StatelessWidget {
-  final SalesChannel value;
-  final ValueChanged<SalesChannel> onChanged;
-  const _ChannelTabs({required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-    child: PillSegmentedControl<SalesChannel>(
-      value: value,
-      height: 42,
-      onChanged: (c) {
-        if (c != value) onChanged(c);
-      },
-      segments: [
-        for (final c in SalesChannel.all) PillSegment(value: c, label: c.label),
-      ],
-    ),
-  );
 }
 
 class _SaleCard extends ConsumerWidget {

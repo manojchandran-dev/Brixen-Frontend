@@ -28,6 +28,9 @@ class ChannelUpload {
 class SalesChannel {
   final String id;
   final String label;
+
+  /// One line under its name in the menu and the page title.
+  final String description;
   final IconData icon;
   final List<ChannelUpload> uploads;
 
@@ -36,6 +39,7 @@ class SalesChannel {
   const SalesChannel({
     required this.id,
     required this.label,
+    required this.description,
     required this.icon,
     this.uploads = const [],
     this.comingSoon = false,
@@ -44,12 +48,14 @@ class SalesChannel {
   static const own = SalesChannel(
     id: 'own',
     label: 'Own Sale',
+    description: 'Bills and invoices you make',
     icon: Icons.receipt_long_rounded,
   );
 
   static const meesho = SalesChannel(
     id: 'meesho',
     label: 'Meesho',
+    description: 'Orders, payments and ads',
     icon: Icons.storefront_rounded,
     uploads: [
       ChannelUpload(
@@ -83,6 +89,7 @@ class SalesChannel {
   static const flipkart = SalesChannel(
     id: 'flipkart',
     label: 'Flipkart',
+    description: 'Coming soon',
     icon: Icons.shopping_bag_rounded,
     comingSoon: true,
   );
@@ -90,6 +97,7 @@ class SalesChannel {
   static const amazon = SalesChannel(
     id: 'amazon',
     label: 'Amazon',
+    description: 'Coming soon',
     icon: Icons.local_shipping_rounded,
     comingSoon: true,
   );

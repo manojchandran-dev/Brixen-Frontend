@@ -1,37 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../reports/presentation/superadmin/report_kit.dart';
 import '../domain/channel_report.dart';
-
-final _day = DateFormat('d MMM yyyy');
-String _date(String? ymd) =>
-    ymd == null ? '—' : _day.format(DateTime.parse(ymd));
-String _rs(double v) => rupeesPaise(v);
-
-const _statusColors = {
-  'Delivered': AppColors.positiveDeep,
-  'Shipped': AppColors.brand,
-  'Cancelled': AppColors.accentSlate,
-  'RTO': AppColors.dangerFill,
-  'Needs check': AppColors.accentGold,
-};
-Color _statusColor(String s) => _statusColors[s] ?? AppColors.accentGold;
-
-Color _paymentColor(String p) => switch (p) {
-  'Paid' => AppColors.positiveDeep,
-  'Scheduled' => AppColors.brand,
-  'After delivery' => AppColors.accentTeal,
-  'Returned (₹0)' => AppColors.dangerFill,
-  'Not applicable' => AppColors.accentSlate,
-  _ => AppColors.accentGold,
-};
+import 'meesho_orders_view.dart';
+import 'meesho_style.dart';
 
 /// The Meesho report: a one-line summary, money KPIs, bank payments by date,
-/// order status, orders by date, RTO loss, ad vs normal orders and every
-/// order — as cards, for a phone. [onUpload] opens the upload sheet.
+/// order status, orders by date, RTO loss and ad vs normal orders — as
+/// cards, for a phone. The order list is on the Sales page (MeeshoOrdersView). [onUpload] opens the upload sheet.
 class MeeshoReportView extends StatelessWidget {
   final MeeshoReport report;
   final VoidCallback? onUpload;
@@ -52,28 +30,28 @@ class MeeshoReportView extends StatelessWidget {
           ReportStat(
             Icons.account_balance_rounded,
             '✅ Received in bank',
-            _rs(r.received),
+            rupeesPaise(r.received),
             AppColors.positiveDeep,
             allTime: true,
           ),
           ReportStat(
             Icons.schedule_rounded,
             '⏳ Coming soon',
-            _rs(r.comingSoon),
+            rupeesPaise(r.comingSoon),
             AppColors.brand,
             allTime: true,
           ),
           ReportStat(
             Icons.local_shipping_rounded,
             '🚚 After delivery',
-            _rs(r.afterDelivery),
+            rupeesPaise(r.afterDelivery),
             AppColors.accentTeal,
             allTime: true,
           ),
           ReportStat(
             Icons.campaign_rounded,
             '📢 Ads cut',
-            _rs(r.adsCut),
+            rupeesPaise(r.adsCut),
             AppColors.dangerFill,
             allTime: true,
           ),
@@ -87,7 +65,7 @@ class MeeshoReportView extends StatelessWidget {
           ReportStat(
             Icons.savings_rounded,
             'Left per pack',
-            r.leftPerPack == null ? '—' : _rs(r.leftPerPack!),
+            r.leftPerPack == null ? '—' : rupeesPaise(r.leftPerPack!),
             AppColors.accentIndigo,
             allTime: true,
           ),
@@ -146,29 +124,9 @@ class MeeshoReportView extends StatelessWidget {
             ],
           ),
         ),
-        gap,
-        _AllOrders(r.allOrders),
       ],
     );
   }
-}
-
-Widget _pill(String s, Color c) => Container(
-  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-  decoration: BoxDecoration(
-    color: c.withValues(alpha: 0.13),
-    borderRadius: BorderRadius.circular(20),
-  ),
-  child: Text(
-    s,
-    style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w800),
-  ),
-);
-
-/// The last 8 digits of a sub order no, e.g. "#92701763".
-String _shortNo(String no) {
-  final base = no.split('_').first;
-  return '#${base.length > 8 ? base.substring(base.length - 8) : base}';
 }
 
 class _Empty extends StatelessWidget {
@@ -244,7 +202,7 @@ class _SummaryLine extends StatelessWidget {
     ),
     child: Text(
       'Ads took $adsShare% of your order money. After Meesho\'s deductions '
-      'and ads, each pack sold leaves you ${_rs(leftPerPack)} before your '
+      'and ads, each pack sold leaves you ${rupeesPaise(leftPerPack)} before your '
       'making cost.',
       style: const TextStyle(
         color: Colors.white,
@@ -286,20 +244,20 @@ class _BankDayTile extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      _date(d.date),
+                      meeshoDate(d.date),
                       style: TextStyle(
                         color: AppColors.ink,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    _pill(d.received ? '✅ Received' : '⏳ Upcoming', color),
+                    meeshoPill(d.received ? '✅ Received' : '⏳ Upcoming', color),
                   ],
                 ),
                 const SizedBox(height: 5),
                 Text(
                   '${d.orders} order${d.orders == 1 ? '' : 's'} '
-                  '${_rs(d.orderMoney)} − ads ${_rs(d.adsCut)}',
+                  '${rupeesPaise(d.orderMoney)} − ads ${rupeesPaise(d.adsCut)}',
                   style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
@@ -317,7 +275,7 @@ class _BankDayTile extends StatelessWidget {
                 style: TextStyle(color: AppColors.textHint, fontSize: 10.5),
               ),
               Text(
-                _rs(d.youGet),
+                rupeesPaise(d.youGet),
                 style: TextStyle(
                   color: negative ? AppColors.dangerFill : AppColors.ink,
                   fontSize: 16,
@@ -365,7 +323,7 @@ class _StatusBars extends StatelessWidget {
                         height: 16,
                         width: e.value == 0 ? 4 : c.maxWidth * e.value / max,
                         decoration: BoxDecoration(
-                          color: _statusColor(e.key),
+                          color: meeshoStatusColor(e.key),
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
@@ -450,7 +408,7 @@ class _StackedDays extends StatelessWidget {
                                 Container(
                                   height: h * (d[s] as num) / max,
                                   decoration: BoxDecoration(
-                                    color: _statusColor(s),
+                                    color: meeshoStatusColor(s),
                                     border: Border.all(
                                       color: AppColors.surface,
                                       width: 0.5,
@@ -490,7 +448,7 @@ class _StackedDays extends StatelessWidget {
                     width: 10,
                     height: 10,
                     decoration: BoxDecoration(
-                      color: _statusColor(s),
+                      color: meeshoStatusColor(s),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -555,15 +513,15 @@ class _RtoCard extends StatelessWidget {
             children: [
               stat('RTO orders', '${r.rtoOrders}'),
               const SizedBox(width: 8),
-              stat('Sales lost', _rs(r.rtoSalesLost)),
+              stat('Sales lost', rupeesPaise(r.rtoSalesLost)),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              stat('Meesho return charge', _rs(r.rtoCharge)),
+              stat('Meesho return charge', rupeesPaise(r.rtoCharge)),
               const SizedBox(width: 8),
-              stat('Ad money wasted (est.)', _rs(r.rtoAdWaste)),
+              stat('Ad money wasted (est.)', rupeesPaise(r.rtoAdWaste)),
             ],
           ),
           const SizedBox(height: 8),
@@ -573,7 +531,7 @@ class _RtoCard extends StatelessWidget {
           ),
           for (final o in r.rtoList) ...[
             const SizedBox(height: 8),
-            _OrderTile(o, compact: true),
+            MeeshoOrderTile(o, compact: true),
           ],
         ],
       ),
@@ -640,523 +598,7 @@ class _TypeTile extends StatelessWidget {
             style: TextStyle(color: AppColors.textHint, fontSize: 11),
           ),
           line('Delivered', '${t.delivered}'),
-          line('Meesho pays', _rs(t.meeshoPays)),
-        ],
-      ),
-    );
-  }
-}
-
-IconData _statusIcon(String s) => switch (s) {
-  'Delivered' => Icons.check_circle_rounded,
-  'Shipped' => Icons.local_shipping_rounded,
-  'Cancelled' => Icons.cancel_rounded,
-  'RTO' => Icons.assignment_return_rounded,
-  _ => Icons.help_rounded,
-};
-
-/// One order: a status badge, the product, "#last8 · size · state" and the
-/// pills, with the sale price and what Meesho pays on the right. Tap = all
-/// details ([showOrderDetail]).
-class _OrderTile extends StatelessWidget {
-  final ChannelOrder o;
-
-  /// In the RTO card: the date in the meta line, no payment pill.
-  final bool compact;
-  const _OrderTile(this.o, {this.compact = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _statusColor(o.status);
-    final meta = [
-      _shortNo(o.subOrderNo),
-      if (compact && o.date != null)
-        DateFormat('d MMM').format(DateTime.parse(o.date!)),
-      if (o.size != null) o.size!,
-      if (o.state != null) o.state!,
-    ].join(' · ');
-    return Material(
-      color: AppColors.background,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _showOrderDetail(context, o),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(_statusIcon(o.status), size: 20, color: color),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      o.product ?? 'Order',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 5,
-                      runSpacing: 4,
-                      children: [
-                        _pill(o.status, color),
-                        if (!compact)
-                          _pill(o.payment, _paymentColor(o.payment)),
-                        if (o.isAd) _pill('Ad', AppColors.accentViolet),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    _rs(o.salePrice),
-                    style: TextStyle(
-                      color: AppColors.ink,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  if (!compact && o.meeshoPays != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      o.paymentDate == null
-                          ? 'You get'
-                          : 'You get · ${DateFormat('d MMM').format(DateTime.parse(o.paymentDate!))}',
-                      style: TextStyle(color: AppColors.textHint, fontSize: 10),
-                    ),
-                    Text(
-                      _rs(o.meeshoPays!),
-                      style: TextStyle(
-                        color: o.meeshoPays! > 0
-                            ? AppColors.positiveDeep
-                            : AppColors.textHint,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Everything about one order, with the full order number to copy.
-Future<void> _showOrderDetail(BuildContext context, ChannelOrder o) {
-  final color = _statusColor(o.status);
-  Widget row(String label, String value, {Color? valueColor}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 120,
-          child: Text(
-            label,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: valueColor ?? AppColors.ink,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (sheet) => SafeArea(
-      child: Container(
-        margin: const EdgeInsets.all(12),
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(26),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(_statusIcon(o.status), color: color),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      o.product ?? 'Order',
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  _pill(o.status, color),
-                  _pill(o.payment, _paymentColor(o.payment)),
-                  if (o.isAd) _pill('Ad order', AppColors.accentViolet),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Container(
-                margin: const EdgeInsets.only(top: 6),
-                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        o.subOrderNo,
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Copy order number',
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: o.subOrderNo));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Order number copied')),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              row('Order date', _date(o.date)),
-              row('Size', o.size ?? '—'),
-              row('Customer state', o.state ?? '—'),
-              row('Sale price', _rs(o.salePrice)),
-              row(
-                'Meesho pays',
-                o.meeshoPays == null ? '—' : _rs(o.meeshoPays!),
-                valueColor: AppColors.positiveDeep,
-              ),
-              row(
-                'Payment date',
-                o.paymentDate == null
-                    ? (o.payment == 'After delivery' ? 'After delivery' : '—')
-                    : _date(o.paymentDate),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// Every order, grouped by day (newest first) with a header per day, plus
-/// search and status / payment filters.
-class _AllOrders extends StatefulWidget {
-  final List<ChannelOrder> orders;
-  const _AllOrders(this.orders);
-
-  @override
-  State<_AllOrders> createState() => _AllOrdersState();
-}
-
-class _AllOrdersState extends State<_AllOrders> {
-  static const _page = 30;
-  int _shown = _page;
-  String? _status;
-  String? _payment;
-  String _search = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final all = widget.orders;
-    final statuses = _statusColors.keys
-        .where((s) => all.any((o) => o.status == s))
-        .toList();
-    final payments = {for (final o in all) o.payment}.toList()..sort();
-    final q = _search.trim().toLowerCase();
-    final filtered = [
-      for (final o in all)
-        if ((_status == null || o.status == _status) &&
-            (_payment == null || o.payment == _payment) &&
-            (q.isEmpty ||
-                o.subOrderNo.toLowerCase().contains(q) ||
-                (o.product ?? '').toLowerCase().contains(q) ||
-                (o.state ?? '').toLowerCase().contains(q)))
-          o,
-    ];
-    final shown = filtered.take(_shown).toList();
-    // Days in order, each with its orders (already newest first).
-    final days = <String, List<ChannelOrder>>{};
-    for (final o in shown) {
-      days.putIfAbsent(o.date ?? '', () => []).add(o);
-    }
-
-    Widget chip(String? s, String label, int n) {
-      final on = _status == s;
-      final color = s == null ? AppColors.brandDeep : _statusColor(s);
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: ChoiceChip(
-          label: Text('$label · $n'),
-          selected: on,
-          showCheckmark: false,
-          selectedColor: color,
-          side: BorderSide(color: on ? color : AppColors.border),
-          labelStyle: TextStyle(
-            color: on ? Colors.white : AppColors.ink,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-          onSelected: (_) => setState(() {
-            _status = s;
-            _shown = _page;
-          }),
-        ),
-      );
-    }
-
-    return ReportCard(
-      title: 'All orders',
-      caption: '${all.length} orders, newest first · tap one for details',
-      allTime: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  onChanged: (v) => setState(() {
-                    _search = v;
-                    _shown = _page;
-                  }),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: 'Search order no, product, state',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    filled: true,
-                    fillColor: AppColors.background,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              PopupMenuButton<String?>(
-                tooltip: 'Filter by payment',
-                initialValue: _payment,
-                onSelected: (v) => setState(() {
-                  _payment = v == '' ? null : v;
-                  _shown = _page;
-                }),
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: '', child: Text('Any payment')),
-                  for (final p in payments)
-                    PopupMenuItem(value: p, child: Text(p)),
-                ],
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: _payment == null
-                        ? AppColors.background
-                        : _paymentColor(_payment!).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    Icons.payments_rounded,
-                    size: 20,
-                    color: _payment == null
-                        ? AppColors.textSecondary
-                        : _paymentColor(_payment!),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                chip(null, 'All', all.length),
-                for (final s in statuses)
-                  chip(s, s, all.where((o) => o.status == s).length),
-              ],
-            ),
-          ),
-          if (_payment != null) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Text(
-                  'Payment: ',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-                _pill(_payment!, _paymentColor(_payment!)),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => setState(() => _payment = null),
-                  child: const Text('Clear'),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 6),
-          if (filtered.isEmpty)
-            const ReportEmpty('No orders match')
-          else
-            for (final e in days.entries) ...[
-              _DayHeader(
-                e.key,
-                e.value,
-                // The whole day's count, not just the orders shown.
-                filtered.where((o) => (o.date ?? '') == e.key).length,
-              ),
-              for (final o in e.value) ...[
-                _OrderTile(o),
-                const SizedBox(height: 8),
-              ],
-            ],
-          if (filtered.length > _shown)
-            TextButton(
-              onPressed: () => setState(() => _shown += _page),
-              child: Text('Show ${filtered.length - _shown} more'),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// "Wed, 26 Nov · 3 orders" and what Meesho pays for them.
-class _DayHeader extends StatelessWidget {
-  final String date;
-  final List<ChannelOrder> orders;
-  final int count;
-  const _DayHeader(this.date, this.orders, this.count);
-
-  @override
-  Widget build(BuildContext context) {
-    final pays = orders.fold<double>(0, (a, o) => a + (o.meeshoPays ?? 0));
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: date.isEmpty
-                    ? 'No date'
-                    : DateFormat('EEE, d MMM').format(DateTime.parse(date)),
-                style: TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-                children: [
-                  TextSpan(
-                    text: '  ·  $count order${count == 1 ? '' : 's'}',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (pays > 0)
-            Text(
-              _rs(pays),
-              style: TextStyle(
-                color: AppColors.positiveDeep,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+          line('Meesho pays', rupeesPaise(t.meeshoPays)),
         ],
       ),
     );

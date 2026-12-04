@@ -2,12 +2,18 @@ import 'package:brixen/features/customers/domain/entities/customer.dart';
 import 'package:brixen/features/customers/presentation/providers/customers_provider.dart';
 import 'package:brixen/features/navigation/presentation/providers/nav_modules_provider.dart';
 import 'package:brixen/features/permissions/presentation/providers/module_access_provider.dart';
+import 'package:brixen/features/products/domain/entities/product.dart';
+import 'package:brixen/features/products/presentation/providers/products_provider.dart';
+import 'package:brixen/features/reports/presentation/company/sales_channel_reports.dart';
+import 'package:brixen/features/reports/presentation/superadmin/report_date_range_sheet.dart';
 import 'package:brixen/features/sales/channels/data/channel_datasource.dart';
 import 'package:brixen/features/sales/channels/domain/channel_report.dart';
+import 'package:brixen/features/sales/channels/presentation/meesho_orders_view.dart';
 import 'package:brixen/features/sales/domain/entities/sale.dart';
 import 'package:brixen/features/sales/presentation/pages/sales_page.dart';
 import 'package:brixen/features/sales/presentation/providers/sales_provider.dart';
 import 'package:brixen/shared/providers/list_filter_options_provider.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,9 +36,94 @@ class _Sales extends SalesNotifier {
   ];
 }
 
+class _Products extends ProductsNotifier {
+  @override
+  Future<List<Product>> build() async => const [];
+}
+
 class _Customers extends CustomersNotifier {
   @override
   Future<List<Customer>> build() async => const [];
+}
+
+final _orderRows = <Map<String, dynamic>>[
+  {
+    'sub_order_no': '357351925992701763_1',
+    'date': '2026-11-26',
+    'product': 'Kids Unisex Printed Daily Wear Shorts',
+    'size': null,
+    'state': null,
+    'is_ad': false,
+    'status': 'Delivered',
+    'payment': 'Scheduled',
+    'payment_date': '2026-12-09',
+    'sale_price': 207,
+    'meesho_pays': 199.74,
+    // Only in a payment file: no size or state.
+    'in_orders_file': false,
+  },
+  {
+    'sub_order_no': '357000000011111111_1',
+    'date': '2026-11-29',
+    'product': 'Girls Cotton Frock',
+    'size': '2-3Y',
+    'state': 'Kerala',
+    'is_ad': true,
+    'status': 'Shipped',
+    'payment': 'After delivery',
+    'payment_date': null,
+    'sale_price': 249,
+    'meesho_pays': null,
+  },
+];
+
+/// The orders API, in memory: search, status, payment, type, from/to, then
+/// newest first and one page (offset/limit) — like the server.
+class _FakeChannels extends ChannelDatasource {
+  final List<Map<String, dynamic>> rows;
+  final calls = <Map<String, String>>[];
+  _FakeChannels(this.rows) : super(Dio());
+
+  @override
+  Future<ChannelOrdersPage> orders(
+    String channel,
+    Map<String, String> q,
+  ) async {
+    calls.add(q);
+    final search = (q['search'] ?? '').toLowerCase();
+    bool has(Object? v) => '${v ?? ''}'.toLowerCase().contains(search);
+    final filtered = [
+      for (final o in rows)
+        if ((search.isEmpty ||
+                has(o['sub_order_no']) ||
+                has(o['product']) ||
+                has(o['state'])) &&
+            (q['status'] == null || o['status'] == q['status']) &&
+            (q['payment'] == null || o['payment'] == q['payment']) &&
+            (q['type'] != 'ad' || o['is_ad'] == true) &&
+            (q['type'] != 'normal' || o['is_ad'] != true))
+          o,
+    ];
+    final dated = [
+      for (final o in filtered)
+        if ((q['from'] == null ||
+                (o['date'] as String).compareTo(q['from']!) >= 0) &&
+            (q['to'] == null || (o['date'] as String).compareTo(q['to']!) <= 0))
+          o,
+    ]..sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
+    final offset = int.parse(q['offset'] ?? '0');
+    final limit = int.parse(q['limit'] ?? '10');
+    final page = dated.skip(offset).take(limit).toList();
+    return ChannelOrdersPage.fromJson({
+      'empty': rows.isEmpty,
+      'total': dated.length,
+      'has_more': offset + page.length < dated.length,
+      'counts': {'all': filtered.length, 'today': 0, 'week': 0, 'month': 0},
+      'statuses': {for (final o in rows) o['status']}.toList(),
+      'payments': {for (final o in rows) o['payment']}.toList(),
+      'orders': page,
+    });
+  }
 }
 
 // A report as the server sends it (shape of GET /sales/channels/meesho/report).
@@ -94,53 +185,43 @@ final _report = MeeshoReport.fromJson({
       'meesho_pays': 584.21,
     },
   ],
-  'orders': [
-    {
-      'sub_order_no': '357351925992701763_1',
-      'date': '2026-11-26',
-      'product': 'Kids Unisex Printed Daily Wear Shorts',
-      'size': null,
-      'state': null,
-      'is_ad': false,
-      'status': 'Delivered',
-      'payment': 'Scheduled',
-      'payment_date': '2026-12-09',
-      'sale_price': 207,
-      'meesho_pays': 199.74,
-    },
-  ],
+  'orders': _orderRows,
 });
 
-Widget _app(String? channel, {MeeshoReport? report}) => ProviderScope(
-  overrides: [
-    salesProvider.overrideWith(_Sales.new),
-    customersProvider.overrideWith(_Customers.new),
-    navModulesProvider.overrideWith((ref) async => const []),
-    listFilterOptionsProvider.overrideWith((ref, _) async => const {}),
-    moduleAccessProvider.overrideWith(
-      (ref, _) => const ModuleAccess(
-        view: true,
-        create: true,
-        edit: true,
-        delete: true,
-      ),
-    ),
-    meeshoReportProvider.overrideWith((ref) async => report ?? _report),
-    channelUploadsProvider.overrideWith(
-      (ref, _) async => {
-        'orders': LastUpload.fromJson({
-          'file_name': 'Orders.csv',
-          'rows_saved': 18,
-          'rows_skipped': 0,
-          'uploaded_at': '2026-12-03T10:00:00Z',
-        }),
-        'paid': null,
-        'upcoming': null,
-      },
-    ),
-  ],
-  child: MaterialApp(home: SalesPage(channel: channel)),
-);
+Widget _app(String? channel, {MeeshoReport? report, _FakeChannels? channels}) =>
+    ProviderScope(
+      overrides: [
+        channelDatasourceProvider.overrideWithValue(
+          channels ?? _FakeChannels(_orderRows),
+        ),
+        salesProvider.overrideWith(_Sales.new),
+        customersProvider.overrideWith(_Customers.new),
+        navModulesProvider.overrideWith((ref) async => const []),
+        listFilterOptionsProvider.overrideWith((ref, _) async => const {}),
+        moduleAccessProvider.overrideWith(
+          (ref, _) => const ModuleAccess(
+            view: true,
+            create: true,
+            edit: true,
+            delete: true,
+          ),
+        ),
+        meeshoReportProvider.overrideWith((ref) async => report ?? _report),
+        channelUploadsProvider.overrideWith(
+          (ref, _) async => {
+            'orders': LastUpload.fromJson({
+              'file_name': 'Orders.csv',
+              'rows_saved': 18,
+              'rows_skipped': 0,
+              'uploaded_at': '2026-12-03T10:00:00Z',
+            }),
+            'paid': null,
+            'upcoming': null,
+          },
+        ),
+      ],
+      child: MaterialApp(home: SalesPage(channel: channel)),
+    );
 
 // The page's own list (some report parts scroll sideways too).
 final _vertical = find
@@ -156,96 +237,216 @@ void _phone(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('Own Sale is the default tab and shows the sales list', (
+  testWidgets('Own Sale is the default sub-module and shows the sales list', (
     tester,
   ) async {
     _phone(tester);
     await tester.pumpWidget(_app(null));
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
-    for (final t in ['Own Sale', 'Meesho', 'Flipkart', 'Amazon']) {
-      expect(find.text(t), findsOneWidget);
-    }
+    // Each sub-module is its own page (picked in the menu): no tabs.
+    expect(find.text('Own Sale'), findsOneWidget);
+    expect(find.text('Bills and invoices you make'), findsOneWidget);
+    expect(find.text('Meesho'), findsNothing);
     expect(find.text('₹9,450'), findsOneWidget);
     expect(find.text('Orders file'), findsNothing);
   });
 
   testWidgets(
-    'Meesho tab: upload strip, + opens the upload sheet, report as cards',
+    'Meesho: date tabs, search + filter sheet (status), numbered orders',
     (tester) async {
       _phone(tester);
       await tester.pumpWidget(_app('meesho'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
-      // No upload cards on the page: a strip of what's uploaded.
-      expect(find.text('Orders file'), findsNothing);
-      expect(find.text('3 Dec'), findsOneWidget);
-      expect(find.text('Not uploaded'), findsNWidgets(2));
-      expect(
-        find.textContaining('Ads took 34% of your order money'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('leaves you ₹146.09'), findsOneWidget);
-      expect(find.text('₹1,183.10'), findsOneWidget);
-      expect(find.text('₹357.05'), findsOneWidget);
-      // Own Sale's list isn't on this tab.
+      // The charts are in Reports now; Own Sale's list isn't here either.
+      expect(find.text('₹1,183.10'), findsNothing);
       expect(find.text('₹9,450'), findsNothing);
+
+      // Date tabs on top.
+      for (final t in ['All', 'Today', 'Week', 'Month', 'Custom']) {
+        expect(find.text(t), findsOneWidget);
+      }
+
+      // Newest first, numbered: S.No 1 is the 29 Nov order.
+      const newer = '11111111';
+      const older = '92701763';
+      expect(find.text(newer), findsOneWidget);
+      expect(find.text(older), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text(newer)).dy,
+        lessThan(tester.getTopLeft(find.text(older)).dy),
+      );
+      expect(find.text('You get · 9 Dec'), findsOneWidget);
+
+      // An order only in a payment file says why size and state are empty.
+      await tester.tap(find.widgetWithText(MeeshoOrderTile, older));
+      await tester.pumpAndSettle();
+      expect(find.text('Not uploaded'), findsNWidgets(2));
+      expect(find.textContaining('only in a payment file'), findsOneWidget);
+      expect(find.textContaining('covering 26 Nov 2026'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10)); // close the sheet
+      await tester.pumpAndSettle();
+
+      // Today: these orders are from November.
+      await tester.tap(find.text('Today'));
+      await tester.pump();
+      expect(find.text('No orders match'), findsOneWidget);
+      await tester.tap(find.text('All'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Custom'));
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+      // Custom opens a date range bottom sheet.
+      expect(find.byType(ReportDateRangeSheet), findsOneWidget);
+      expect(find.text('Apply Range'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10)); // close it
+      await tester.pumpAndSettle();
+      expect(find.byType(ReportDateRangeSheet), findsNothing);
+      expect(find.text(older), findsOneWidget);
+
+      // Search.
+      await tester.enterText(find.byType(TextField), 'nothing like this');
+      // Search waits 350 ms after typing, then asks the server.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(find.text('No orders match'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '2701763');
+      // Search waits 350 ms after typing, then asks the server.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(find.text(older), findsOneWidget);
+      expect(find.text(newer), findsNothing);
+      await tester.enterText(find.byType(TextField), '');
+      // Search waits 350 ms after typing, then asks the server.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+
+      // Filter opens a bottom sheet: order status, payment, order type.
+      await tester.tap(find.byIcon(Icons.filter_list_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter orders'), findsOneWidget);
+      expect(find.text('ORDER STATUS'), findsOneWidget);
+      expect(find.text('Delivered'), findsWidgets);
+      expect(find.text('Ad orders'), findsOneWidget);
+      await tester.tap(find.text('Shipped').last);
+      await tester.tap(find.text('Apply filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Shipped orders'), findsOneWidget);
+      expect(find.text(newer), findsOneWidget);
+      expect(find.text(older), findsNothing);
 
       // + opens the sheet with the three uploads.
       await tester.tap(find.byIcon(Icons.add_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Upload Meesho files'), findsOneWidget);
-      expect(find.text('Orders file'), findsOneWidget);
-      expect(find.text('Payment file — Paid'), findsOneWidget);
       expect(find.text('Payment file — Upcoming'), findsOneWidget);
-      expect(find.text('Not uploaded yet'), findsNWidgets(2));
       expect(find.textContaining('Last: 3 Dec'), findsOneWidget);
       await tester.tapAt(const Offset(10, 10)); // close the sheet
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('−₹58.86').first,
-        300,
-        scrollable: _vertical,
-      );
-      expect(find.text('25 Nov 2026'), findsOneWidget);
-      expect(
-        find.textContaining('taken from your next payment'),
-        findsOneWidget,
-      );
-      await tester.scrollUntilVisible(
-        find.textContaining('#92701763'),
-        300,
-        scrollable: _vertical,
-      );
-      // Grouped by day; a card: last 8 digits, pills, what you get and when.
-      expect(
-        find.textContaining('Thu, 26 Nov', findRichText: true),
-        findsOneWidget,
-      );
-      expect(find.text('#92701763'), findsOneWidget);
-      expect(find.text('Scheduled'), findsOneWidget);
-      expect(find.text('You get · 9 Dec'), findsOneWidget);
-      expect(find.text('All · 1'), findsOneWidget);
-
-      // Search narrows the list.
-      await tester.enterText(find.byType(TextField), 'nothing like this');
-      await tester.pump();
-      expect(find.text('No orders match'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '2701763');
-      await tester.pump();
-      expect(find.text('#92701763'), findsOneWidget);
-
-      // Tap = the detail sheet, with the full order number and a copy button.
-      await tester.tap(find.text('#92701763'));
+      // Tap an order = the detail sheet, with the full number to copy.
+      await tester.tap(find.widgetWithText(MeeshoOrderTile, newer));
       await tester.pumpAndSettle();
-      expect(find.text('357351925992701763_1'), findsOneWidget);
+      expect(find.text('357000000011111111_1'), findsOneWidget);
       expect(find.byTooltip('Copy order number'), findsOneWidget);
+      // This one is in the Orders file: its size, and no note.
+      expect(find.text('2-3Y'), findsWidgets);
+      expect(find.textContaining('only in a payment file'), findsNothing);
+      await tester.tapAt(const Offset(10, 10)); // close the sheet
+      await tester.pumpAndSettle();
+
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('Meesho tab fits a small phone (360 wide), sheet included', (
+  testWidgets('Orders load 10 at a time; the next 10 on scroll', (
+    tester,
+  ) async {
+    _phone(tester);
+    final channels = _FakeChannels([
+      for (var i = 1; i <= 25; i++)
+        {
+          'sub_order_no': '3573519259927017${'$i'.padLeft(2, '0')}_1',
+          'date': '2026-11-${'$i'.padLeft(2, '0')}',
+          'product': 'Order $i',
+          'is_ad': false,
+          'status': 'Delivered',
+          'payment': 'Paid',
+          'sale_price': 207,
+          'meesho_pays': 199.74,
+        },
+    ]);
+    await tester.pumpWidget(_app('meesho', channels: channels));
+    await tester.pump(const Duration(milliseconds: 300));
+    // First request: 10 from the start, newest (25 Nov) first.
+    expect(channels.calls.single['offset'], '0');
+    expect(channels.calls.single['limit'], '10');
+    expect(find.text('Order 25'), findsOneWidget);
+    expect(find.text('All orders'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('All 25 orders shown'),
+      400,
+      scrollable: _vertical,
+    );
+    // Then 10 more, and the last 5.
+    expect([for (final c in channels.calls) c['offset']], ['0', '10', '20']);
+    expect(find.text('Order 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reports → Sales splits Own Sale / Meesho / Flipkart / Amazon', (
+    tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          salesProvider.overrideWith(_Sales.new),
+          productsProvider.overrideWith(_Products.new),
+          meeshoReportProvider.overrideWith((ref) async => _report),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SalesChannelReports())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    for (final t in ['Own Sale', 'Meesho', 'Flipkart', 'Amazon']) {
+      expect(find.text(t), findsOneWidget);
+    }
+    await tester.tap(find.text('Meesho'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Ads took 34% of your order money'),
+      findsOneWidget,
+    );
+    expect(find.text('₹1,183.10'), findsOneWidget);
+    expect(find.text('₹357.05'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('−₹58.86').first,
+      300,
+      scrollable: _vertical,
+    );
+    expect(find.textContaining('taken from your next payment'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Orders by date'),
+      300,
+      scrollable: _vertical,
+    );
+    // No upload button and no order list in Reports.
+    expect(find.text('Upload files'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+
+    await tester.tap(find.text('Amazon'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Coming soon — upload support will be added'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Meesho fits a small phone (360 wide), sheets included', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360 * 3, 740 * 3);
@@ -253,12 +454,13 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_app('meesho'));
     await tester.pump(const Duration(milliseconds: 300));
-    for (final f in [
-      find.textContaining('#92701763'),
-      find.text('All orders'),
-    ]) {
-      await tester.scrollUntilVisible(f, 300, scrollable: _vertical);
-    }
+    expect(find.text('92701763'), findsOneWidget);
+    expect(find.text('Ordered 26 Nov 2026'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.filter_list_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter orders'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Payment file — Upcoming'), findsOneWidget);
@@ -267,9 +469,7 @@ void main() {
 
   testWidgets('Empty Meesho report asks for the orders file', (tester) async {
     _phone(tester);
-    await tester.pumpWidget(
-      _app('meesho', report: MeeshoReport.fromJson({'empty': true})),
-    );
+    await tester.pumpWidget(_app('meesho', channels: _FakeChannels(const [])));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.scrollUntilVisible(
       find.text('Upload your Meesho orders file to start.'),

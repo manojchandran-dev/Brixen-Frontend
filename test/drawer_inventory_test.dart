@@ -43,6 +43,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Sales opens into its sub-modules', (tester) async {
+    await _pump(tester, const [NavModule(id: '5', name: 'Sales')]);
+    expect(find.text('Own Sale, Meesho, Flipkart, Amazon'), findsOneWidget);
+    expect(find.text('Meesho'), findsNothing);
+    await tester.tap(find.text('Sales'));
+    await tester.pumpAndSettle();
+    for (final t in ['Own Sale', 'Meesho', 'Flipkart', 'Amazon']) {
+      expect(find.text(t), findsOneWidget);
+    }
+    expect(find.text('Orders, payments and ads'), findsOneWidget);
+    expect(find.text('Coming soon'), findsNWidgets(2));
+    // Tap again to close.
+    await tester.tap(find.text('Sales'));
+    await tester.pumpAndSettle();
+    expect(find.text('Meesho'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('purchases alone keeps its own entry', (tester) async {
     await _pump(tester, const [NavModule(id: '4', name: 'Purchases')]);
     expect(find.text('Purchases'), findsOneWidget);
