@@ -352,9 +352,10 @@ void showChipFilterSheet(
   );
 }
 
-/// A list section: "All" then one full-width row per option, the whole
-/// label (wrapping, never cut), a tick on the chosen one. Tapping the
-/// chosen one again goes back to All.
+/// A list section: "All" then one row per option inside one rounded card,
+/// split by thin lines. A label may have a second line after a newline
+/// (shown smaller and grey); nothing is cut. The chosen row is tinted with a
+/// tick; tapping it again goes back to All.
 class _OptionList extends StatelessWidget {
   final List<(Object, String)> options;
   final Object? value;
@@ -367,62 +368,88 @@ class _OptionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget row(Object? v, String label) {
+    final rows = [(null, 'All'), ...options];
+    Widget row(
+      Object? v,
+      String label, {
+      required bool first,
+      required bool last,
+    }) {
       final on = value == v;
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Material(
-          color: on
-              ? AppColors.brand.withValues(alpha: 0.1)
-              : Theme.of(
-                  context,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: on ? AppColors.brand : Theme.of(context).dividerColor,
-            ),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => onChanged(on && v != null ? null : v),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    on
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    size: 18,
-                    color: on ? AppColors.brand : AppColors.textHint,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 13,
-                        height: 1.3,
-                        fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+      final lines = label.split('\n');
+      final radius = BorderRadius.vertical(
+        top: first ? const Radius.circular(14) : Radius.zero,
+        bottom: last ? const Radius.circular(14) : Radius.zero,
+      );
+      return Material(
+        color: on
+            ? AppColors.brand.withValues(alpha: 0.08)
+            : Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: () => onChanged(on && v != null ? null : v),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        lines.first,
+                        style: TextStyle(
+                          color: on ? AppColors.brandDeep : AppColors.ink,
+                          fontSize: 13,
+                          height: 1.25,
+                          fontWeight: on ? FontWeight.w800 : FontWeight.w700,
+                        ),
                       ),
-                    ),
+                      if (lines.length > 1) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          lines.skip(1).join(' '),
+                          style: TextStyle(
+                            color: AppColors.textHint,
+                            fontSize: 11,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  on
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 20,
+                  color: on ? AppColors.brand : AppColors.border,
+                ),
+              ],
             ),
           ),
         ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        row(null, 'All'),
-        for (final (v, label) in options) row(v, label),
-      ],
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Theme.of(context).dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (v, label)) in rows.indexed) ...[
+            if (i > 0)
+              Divider(height: 1, color: Theme.of(context).dividerColor),
+            row(v, label, first: i == 0, last: i == rows.length - 1),
+          ],
+        ],
+      ),
     );
   }
 }

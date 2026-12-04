@@ -738,6 +738,25 @@ Future<bool?> _showPreview(
   );
 }
 
+/// The dates a Meesho file covers, from its name: the first two dates are
+/// its range ("1 Dec – 4 Dec 2026"), a single one is "As of 3 Dec 2026";
+/// null when the name has none.
+String? describeFileDates(String name) {
+  final found = [
+    for (final m in RegExp(r'(\d{4})-(\d{2})-(\d{2})').allMatches(name))
+      DateTime.tryParse(m.group(0)!),
+  ].whereType<DateTime>().toList();
+  if (found.isEmpty) return null;
+  final full = DateFormat('d MMM yyyy');
+  if (found.length == 1) return 'As of ${full.format(found.first)}';
+  final (a, b) = (found[0], found[1]);
+  if (a == b) return full.format(a);
+  final start = a.year == b.year
+      ? DateFormat('d MMM').format(a)
+      : full.format(a);
+  return '$start – ${full.format(b)}';
+}
+
 /// One file in the preview: its kind (as the server read it), counts,
 /// what's already saved, notes and skipped rows — or why it can't be read.
 class _FileCard extends StatefulWidget {
@@ -761,67 +780,101 @@ class _FileCardState extends State<_FileCard> {
     final ads = f.kind == 'ads';
     final payment = f.kind == 'paid' || f.kind == 'upcoming';
     final nothing = p != null && p.rowsFound == 0 && p.adsFound == 0;
+    final dates = describeFileDates(f.fileName);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // What it is (as the server read it) and which dates it covers;
+          // the long file name only small underneath.
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                f.ok
-                    ? (kind?.icon ?? Icons.description_rounded)
-                    : Icons.error_outline_rounded,
-                color: color,
-                size: 22,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: AppColors.accentGradient(color),
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  f.ok
+                      ? (kind?.icon ?? Icons.description_rounded)
+                      : Icons.error_outline_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      f.fileName,
+                      f.ok
+                          ? (kind?.title ?? f.kind ?? 'File')
+                          : "Can't read this file",
                       style: TextStyle(
                         color: AppColors.ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    if (f.fromZip != null)
+                    if (dates != null)
                       Text(
-                        'from ${f.fromZip}',
+                        dates,
                         style: TextStyle(
-                          color: AppColors.textHint,
-                          fontSize: 11,
+                          color: color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                   ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  f.ok ? (kind?.title ?? f.kind ?? '') : "Can't read",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+              if (f.fromZip != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.folder_zip_rounded,
+                        size: 12,
+                        color: AppColors.textHint,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        'from .zip',
+                        style: TextStyle(
+                          color: AppColors.textHint,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            f.fileName,
+            style: TextStyle(color: AppColors.textHint, fontSize: 10.5),
           ),
           if (!f.ok) ...[
             const SizedBox(height: 8),
@@ -831,25 +884,20 @@ class _FileCardState extends State<_FileCard> {
             ),
           ] else if (p != null) ...[
             const SizedBox(height: 10),
-            Row(
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                if (!ads) ...[
-                  _Count('${p.rowsFound}', switch (f.kind) {
-                    'gst' => 'GST rows',
-                    'paid' || 'upcoming' => 'Order payments',
-                    _ => 'Orders',
+                if (!ads)
+                  _Count(p.rowsFound, switch (f.kind) {
+                    'gst' => 'GST row',
+                    'paid' || 'upcoming' => 'order payment',
+                    _ => 'order',
                   }, AppColors.positiveDeep),
-                  const SizedBox(width: 8),
-                ],
-                if (payment || ads) ...[
-                  _Count('${p.adsFound}', 'Ad charges', AppColors.brand),
-                  const SizedBox(width: 8),
-                ],
-                _Count(
-                  '${p.badRows.length}',
-                  'Skipped',
-                  p.badRows.isEmpty ? AppColors.textHint : AppColors.dangerFill,
-                ),
+                if (payment || ads)
+                  _Count(p.adsFound, 'ad charge', AppColors.brand),
+                if (p.badRows.isNotEmpty)
+                  _Count(p.badRows.length, 'skipped', AppColors.dangerFill),
               ],
             ),
             if (p.alreadySaved != null && !nothing) ...[
@@ -898,37 +946,36 @@ class _FileCardState extends State<_FileCard> {
   }
 }
 
+/// "4 ad charges" as a small tinted pill.
 class _Count extends StatelessWidget {
-  final String value;
+  final int value;
   final String label;
   final Color color;
   const _Count(this.value, this.label, this.color);
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text.rich(
+      TextSpan(
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
+          TextSpan(
+            text: '$value ',
+            style: TextStyle(color: color, fontWeight: FontWeight.w900),
           ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 10.5),
+          TextSpan(
+            text: value == 1
+                ? label
+                : (label == 'skipped' ? label : '${label}s'),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
         ],
       ),
+      style: const TextStyle(fontSize: 12),
     ),
   );
 }

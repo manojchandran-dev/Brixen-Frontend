@@ -731,16 +731,6 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
           onFilter: _openFilter,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         ),
-        // One chip per product: tap to see only its orders.
-        if ((last?.products.length ?? 0) > 1)
-          _ProductChips(
-            products: last!.products,
-            selected: _filters['product'] as String?,
-            onChanged: (key) {
-              _filters = {..._filters, 'product': key};
-              _reload();
-            },
-          ),
         if (last != null)
           ListCountBar(label: '${status ?? 'All'} orders', count: last.total),
         Expanded(child: _list()),
@@ -816,83 +806,17 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
   }
 }
 
-/// A product's full name; with its SKU when another product has the same
-/// name (Meesho lets two SKUs share one).
-String _productLabel(ProductOption p, List<ProductOption> all) =>
-    all.where((o) => o.name == p.name).length > 1
-    ? '${p.name} (SKU ${p.key})'
-    : p.name;
-
-/// "All products" then one chip per product (its whole name), in a row that
-/// scrolls sideways; the selected one is filled. [onChanged] gets the
-/// product's key, or null for all.
-class _ProductChips extends StatelessWidget {
-  final List<ProductOption> products;
-  final String? selected;
-  final ValueChanged<String?> onChanged;
-  const _ProductChips({
-    required this.products,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    Widget chip(String? key, String label) {
-      final on = selected == key;
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: Material(
-          color: on ? AppColors.brandDeep : AppColors.surface,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: on ? AppColors.brandDeep : AppColors.border,
-            ),
-          ),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => onChanged(on ? null : key),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (key != null) ...[
-                    Icon(
-                      Icons.checkroom_rounded,
-                      size: 14,
-                      color: on ? Colors.white : AppColors.brand,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: on ? Colors.white : AppColors.ink,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 2, 10, 6),
-        children: [
-          chip(null, 'All products'),
-          for (final p in products) chip(p.key, _productLabel(p, products)),
-        ],
-      ),
-    );
-  }
+/// A product for the filter list: its name up to the first " | " as the
+/// title, then a second line (after a newline) with the rest of Meesho's
+/// name and the SKU when another product has the same name.
+String _productLabel(ProductOption p, List<ProductOption> all) {
+  final parts = p.name.split(' | ').map((s) => s.trim()).toList();
+  final title = parts.first;
+  final details = [
+    ...parts.skip(1),
+    if (all.where((o) => o.name == p.name).length > 1) 'SKU ${p.key}',
+  ];
+  return details.isEmpty ? title : '$title\n${details.join(' · ')}';
 }
 
 /// All · Today · Week · Month · Custom, each with its count (Custom shows

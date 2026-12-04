@@ -8,6 +8,7 @@ import 'package:brixen/features/reports/presentation/company/sales_channel_repor
 import 'package:brixen/features/reports/presentation/superadmin/report_date_range_sheet.dart';
 import 'package:brixen/features/sales/channels/data/channel_datasource.dart';
 import 'package:brixen/features/sales/channels/domain/channel_report.dart';
+import 'package:brixen/features/sales/channels/presentation/channel_upload_sheet.dart';
 import 'package:brixen/features/sales/channels/presentation/meesho_orders_view.dart';
 import 'package:brixen/features/sales/domain/entities/sale.dart';
 import 'package:brixen/features/sales/presentation/pages/sales_page.dart';
@@ -628,31 +629,26 @@ void main() {
     expect(find.textContaining('All caught up'), findsOneWidget);
   });
 
-  testWidgets('Product chips on the order list filter by product', (
+  testWidgets('No product chips on the list; Product filter picks one', (
     tester,
   ) async {
     _phone(tester);
     final channels = _FakeChannels(_orderRows);
     await tester.pumpWidget(_app('meesho', channels: channels));
     await tester.pumpAndSettle();
-    expect(find.text('All products'), findsOneWidget);
-    // The chip row scrolls sideways (the test font makes chips wide).
-    final row = find.byWidgetPredicate(
-      (w) => w is ListView && w.scrollDirection == Axis.horizontal,
-    );
-    final chip = find.descendant(
-      of: row,
+    expect(find.text('All products'), findsNothing);
+    await tester.tap(find.byIcon(Icons.filter_list_rounded));
+    await tester.pumpAndSettle();
+    final row = find.descendant(
+      of: find.byType(BottomSheet),
       matching: find.text('Girls Cotton Frock'),
     );
-    await tester.drag(row, const Offset(-600, 0));
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    await tester.tap(chip);
+    await tester.tap(row);
+    await tester.tap(find.text('Apply filters'));
     await tester.pumpAndSettle();
     expect(channels.calls.last['product'], 'Girls Cotton Frock');
-    expect(
-      find.widgetWithText(MeeshoOrderTile, 'Girls Cotton Frock'),
-      findsWidgets,
-    );
     expect(
       find.widgetWithText(
         MeeshoOrderTile,
@@ -660,12 +656,21 @@ void main() {
       ),
       findsNothing,
     );
-    // Tapping it again shows all.
-    await tester.drag(row, const Offset(-600, 0));
-    await tester.pumpAndSettle();
-    await tester.tap(chip);
-    await tester.pumpAndSettle();
-    expect(channels.calls.last['product'], isNull);
+  });
+
+  test('upload preview: dates from the file name', () {
+    // Through the preview's helper, via a Paid file's name.
+    expect(
+      describeFileDates(
+        '3777222_SP_ORDER_ADS_REFERRAL_PAYMENT_FILE_PREVIOUS_PAYMENT_2026-12-01_2026-12-04.xlsx',
+      ),
+      '1 Dec – 4 Dec 2026',
+    );
+    expect(
+      describeFileDates('x_OUTSTANDING_PAYMENT_2026-12-03.xlsx'),
+      'As of 3 Dec 2026',
+    );
+    expect(describeFileDates('tcs_sales.xlsx'), isNull);
   });
 
   testWidgets('Empty Meesho report asks for the orders file', (tester) async {
