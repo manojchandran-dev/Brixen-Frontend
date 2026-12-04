@@ -14,6 +14,8 @@ import '../../../../shared/widgets/error_state.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../data/channel_datasource.dart';
 import '../domain/channel_report.dart';
+import '../domain/sales_channel.dart';
+import 'channel_upload_sheet.dart';
 import 'meesho_report_view.dart';
 import 'meesho_style.dart';
 
@@ -543,7 +545,7 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
       'today': _ymd.format(DateTime.now()),
       if (_search.trim().isNotEmpty) 'search': _search.trim(),
       if (r != null) ...r.params,
-      for (final k in const ['status', 'payment', 'type'])
+      for (final k in const ['product', 'status', 'payment', 'type'])
         if (_filters[k] != null) k: '${_filters[k]}',
     };
   }
@@ -637,6 +639,18 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
       title: 'Filter orders',
       sections: [
         FilterSection(
+          key: 'product',
+          title: 'Product',
+          options: [
+            for (final p in last?.products ?? const <ProductOption>[])
+              (
+                p.key,
+                '${p.name.length > 32 ? '${p.name.substring(0, 30)}…' : p.name}'
+                    ' · ${p.orders}',
+              ),
+          ],
+        ),
+        FilterSection(
           key: 'status',
           title: 'Order status',
           options: [for (final s in last?.statuses ?? const []) (s, s)],
@@ -691,6 +705,12 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
     final status = _filters['status'] as String?;
     return Column(
       children: [
+        // What's missing from the uploads (which file, which month).
+        if (widget.onUpload != null)
+          UploadSuggestionsBanner(
+            channel: SalesChannel.meesho,
+            onTap: widget.onUpload!,
+          ),
         _PeriodTabs(
           value: _period,
           tabs: [

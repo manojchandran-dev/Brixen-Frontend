@@ -143,6 +143,9 @@ class ChannelOrdersPage {
   final Map<String, int> counts;
   final List<String> statuses;
   final List<String> payments;
+
+  /// Every product (for the filter sheet), most orders first.
+  final List<ProductOption> products;
   final List<ChannelOrder> orders;
   ChannelOrdersPage.fromJson(Map<String, dynamic> j)
     : empty = j['empty'] == true,
@@ -154,7 +157,72 @@ class ChannelOrdersPage {
       },
       statuses = [for (final s in (j['statuses'] as List?) ?? const []) '$s'],
       payments = [for (final s in (j['payments'] as List?) ?? const []) '$s'],
+      products = [for (final p in _l(j['products'])) ProductOption.fromJson(p)],
       orders = [for (final o in _l(j['orders'])) ChannelOrder.fromJson(o)];
+}
+
+/// What to upload next, worked out from what's saved: which file, for which
+/// month (null = no month, e.g. the latest Upcoming file), and why.
+class UploadSuggestion {
+  final String kind;
+  final String? month;
+  final String title;
+  final String reason;
+  UploadSuggestion.fromJson(Map<String, dynamic> j)
+    : kind = '${j['kind'] ?? ''}',
+      month = j['month'] as String?,
+      title = '${j['title'] ?? ''}',
+      reason = '${j['reason'] ?? ''}';
+}
+
+/// The suggestions (at most 8) and how many there are in all.
+class UploadSuggestions {
+  final List<UploadSuggestion> items;
+  final int total;
+  const UploadSuggestions(this.items, this.total);
+  UploadSuggestions.fromJson(Map<String, dynamic> j)
+    : items = [for (final s in _l(j['items'])) UploadSuggestion.fromJson(s)],
+      total = _i(j['total']);
+
+  static const none = UploadSuggestions([], 0);
+}
+
+/// A product to filter the order list by: [key] goes back as ?product=.
+class ProductOption {
+  final String key;
+  final String name;
+  final int orders;
+  ProductOption.fromJson(Map<String, dynamic> j)
+    : key = '${j['key'] ?? ''}',
+      name = '${j['product'] ?? j['sku'] ?? j['key'] ?? ''}',
+      orders = _i(j['orders']);
+}
+
+/// One product (SKU) in the report: its orders by status and money.
+class ProductRow {
+  final String? sku;
+  final String name;
+  final int orders;
+  final int delivered;
+  final int shipped;
+  final int cancelled;
+  final int rto;
+  final int returned;
+  final int adOrders;
+  final double saleValue;
+  final double meeshoPays;
+  ProductRow.fromJson(Map<String, dynamic> j)
+    : sku = j['sku'] as String?,
+      name = '${j['product'] ?? j['sku'] ?? j['key'] ?? ''}',
+      orders = _i(j['orders']),
+      delivered = _i(j['delivered']),
+      shipped = _i(j['shipped']),
+      cancelled = _i(j['cancelled']),
+      rto = _i(j['rto']),
+      returned = _i(j['returned']),
+      adOrders = _i(j['ad_orders']),
+      saleValue = _d(j['sale_value']),
+      meeshoPays = _d(j['meesho_pays']);
 }
 
 class OrderTypeRow {
@@ -199,6 +267,9 @@ class MeeshoReport {
   /// From the GST report; null when none is uploaded.
   final MeeshoGst? gst;
 
+  /// One row per product (SKU), most orders first.
+  final List<ProductRow> products;
+
   MeeshoReport.fromJson(Map<String, dynamic> j)
     : empty = j['empty'] == true,
       adsShare = _m(j['summary'])['ads_share'] == null
@@ -228,6 +299,7 @@ class MeeshoReport {
         for (final r in _l(j['ad_vs_normal'])) OrderTypeRow.fromJson(r),
       ],
       allOrders = [for (final o in _l(j['orders'])) ChannelOrder.fromJson(o)],
+      products = [for (final p in _l(j['products'])) ProductRow.fromJson(p)],
       gst = j['gst'] is Map
           ? MeeshoGst.fromJson((j['gst'] as Map).cast<String, dynamic>())
           : null;

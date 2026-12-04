@@ -15,6 +15,8 @@ const meeshoStatusColors = {
   'Shipped': AppColors.brand,
   'Cancelled': AppColors.accentSlate,
   'RTO': AppColors.dangerFill,
+  // Delivered, then sent back by the customer.
+  'Returned': AppColors.accentViolet,
   'Needs check': AppColors.accentGold,
 };
 Color meeshoStatusColor(String s) =>
@@ -52,5 +54,6 @@ IconData meeshoStatusIcon(String s) => switch (s) {
   'Shipped' => Icons.local_shipping_rounded,
   'Cancelled' => Icons.cancel_rounded,
   'RTO' => Icons.assignment_return_rounded,
+  'Returned' => Icons.keyboard_return_rounded,
   _ => Icons.help_rounded,
 };

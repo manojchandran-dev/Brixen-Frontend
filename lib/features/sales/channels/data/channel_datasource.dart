@@ -86,6 +86,19 @@ class ChannelDatasource {
         ),
       );
 
+  /// What to upload next (which file, which month, why). [today] is the
+  /// phone's date, YYYY-MM-DD.
+  Future<UploadSuggestions> suggestions(String channel, String today) => _call(
+    () async => UploadSuggestions.fromJson(
+      _data(
+        await _dio.get(
+          ApiEndpoints.salesChannel(channel, 'suggestions'),
+          queryParameters: {'today': today},
+        ),
+      ),
+    ),
+  );
+
   Future<MeeshoReport> meeshoReport() => _call(
     () async => MeeshoReport.fromJson(
       _data(await _dio.get(ApiEndpoints.salesChannel('meesho', 'report'))),
@@ -99,6 +112,23 @@ final channelUploadsProvider = FutureProvider.autoDispose
       (ref, channel) =>
           ref.read(channelDatasourceProvider).lastUploads(channel),
     );
+
+/// What to upload next, per channel; none when it can't be loaded (an older
+/// server), so it never blocks the page.
+final channelSuggestionsProvider = FutureProvider.autoDispose
+    .family<UploadSuggestions, String>((ref, channel) async {
+      final now = DateTime.now();
+      final today =
+          '${now.year}-${'${now.month}'.padLeft(2, '0')}-'
+          '${'${now.day}'.padLeft(2, '0')}';
+      try {
+        return await ref
+            .read(channelDatasourceProvider)
+            .suggestions(channel, today);
+      } catch (_) {
+        return UploadSuggestions.none;
+      }
+    });
 
 /// Bumped after an upload, so an open order list loads again.
 final channelOrdersVersionProvider = StateProvider.family<int, String>(

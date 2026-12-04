@@ -82,7 +82,12 @@ final _orderRows = <Map<String, dynamic>>[
 class _FakeChannels extends ChannelDatasource {
   final List<Map<String, dynamic>> rows;
   final calls = <Map<String, String>>[];
-  _FakeChannels(this.rows) : super(Dio());
+  UploadSuggestions next;
+  _FakeChannels(this.rows, {this.next = UploadSuggestions.none}) : super(Dio());
+
+  @override
+  Future<UploadSuggestions> suggestions(String channel, String today) async =>
+      next;
 
   @override
   Future<ChannelOrdersPage> orders(
@@ -183,6 +188,22 @@ final _report = MeeshoReport.fromJson({
       'orders': 2,
       'delivered': 2,
       'meesho_pays': 584.21,
+    },
+  ],
+  'products': [
+    {
+      'sku': 'Dzx7ygjw',
+      'key': 'Dzx7ygjw',
+      'product': 'Kids Unisex Printed Daily Wear Shorts – Pack of 6',
+      'orders': 12,
+      'delivered': 8,
+      'shipped': 1,
+      'cancelled': 1,
+      'rto': 1,
+      'returned': 1,
+      'ad_orders': 9,
+      'sale_value': 3300,
+      'meesho_pays': 2200.5,
     },
   ],
   'gst': {
@@ -455,6 +476,14 @@ void main() {
       300,
       scrollable: _vertical,
     );
+    // Orders by product (SKU), with how they ended.
+    await tester.scrollUntilVisible(
+      find.text('SKU Dzx7ygjw · 9 ad orders'),
+      300,
+      scrollable: _vertical,
+    );
+    expect(find.text('Returned 1'), findsOneWidget);
+    expect(find.text('Delivered 8'), findsOneWidget);
     // GST from the GST report, by rate and state.
     await tester.scrollUntilVisible(
       find.text('Net GST'),
@@ -506,6 +535,64 @@ void main() {
           .first,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'What to upload next: banner on the list, all of it in the sheet',
+    (tester) async {
+      _phone(tester);
+      final next = UploadSuggestions.fromJson({
+        'items': [
+          {
+            'kind': 'orders',
+            'month': '2026-05',
+            'title': 'Upload the Orders file for May 2026',
+            'reason':
+                '15 orders from this month are only in payment files, so size '
+                'and customer state are missing.',
+          },
+          {
+            'kind': 'gst',
+            'month': '2026-11',
+            'title': 'Upload the GST report for November 2026',
+            'reason': '12 delivered orders this month, but no GST rows saved.',
+          },
+        ],
+        'total': 3,
+      });
+      await tester.pumpWidget(
+        _app('meesho', channels: _FakeChannels(_orderRows, next: next)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Upload the Orders file for May 2026'), findsOneWidget);
+      expect(
+        find.text('+ 2 more files to upload · tap to see'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Upload the Orders file for May 2026'));
+      await tester.pumpAndSettle();
+      expect(find.text('WHAT TO UPLOAD NEXT'), findsOneWidget);
+      expect(
+        find.text('Upload the GST report for November 2026'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Get it from: Orders →'), findsOneWidget);
+      expect(find.text('+ 1 more after these'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Nothing missing: no banner, "all caught up" in the sheet', (
+    tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(_app('meesho'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.tips_and_updates_rounded), findsNothing);
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('All caught up'), findsOneWidget);
   });
 
   testWidgets('Empty Meesho report asks for the orders file', (tester) async {

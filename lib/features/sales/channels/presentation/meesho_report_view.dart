@@ -103,6 +103,7 @@ class MeeshoReportView extends StatelessWidget {
           allTime: true,
           child: _StackedDays(r.ordersByDate),
         ),
+        if (r.products.isNotEmpty) ...[gap, _ProductsCard(r.products)],
         gap,
         _RtoCard(r),
         gap,
@@ -496,6 +497,7 @@ class _StackedDays extends StatelessWidget {
     'Shipped',
     'Cancelled',
     'RTO',
+    'Returned',
     'Needs check',
   ];
 
@@ -602,6 +604,160 @@ class _StackedDays extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Orders split by product (SKU): how many, how they ended, and the money.
+class _ProductsCard extends StatelessWidget {
+  final List<ProductRow> products;
+  const _ProductsCard(this.products);
+
+  @override
+  Widget build(BuildContext context) {
+    final max = products.fold<int>(1, (a, p) => p.orders > a ? p.orders : a);
+    final n = products.length;
+    return ReportCard(
+      title: 'Products',
+      caption: '$n product${n == 1 ? '' : 's'} · orders by product',
+      allTime: true,
+      child: Column(
+        children: [
+          for (final (i, p) in products.indexed) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _ProductTile(p, max),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductTile extends StatelessWidget {
+  final ProductRow p;
+  final int max;
+  const _ProductTile(this.p, this.max);
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = [
+      ('Delivered', p.delivered),
+      ('Shipped', p.shipped),
+      ('Cancelled', p.cancelled),
+      ('RTO', p.rto),
+      ('Returned', p.returned),
+    ].where((e) => e.$2 > 0).toList();
+    Widget money(String label, String value) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(color: AppColors.textHint, fontSize: 10.5),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: AppColors.ink,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+    final ads = p.adOrders == 0
+        ? ''
+        : ' · ${p.adOrders} ad order${p.adOrders == 1 ? '' : 's'}';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(16),
+        border: Border(left: BorderSide(color: AppColors.brand, width: 4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  p.name,
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${p.orders}',
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    'orders',
+                    style: TextStyle(color: AppColors.textHint, fontSize: 10.5),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (p.sku != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              'SKU ${p.sku}$ads',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+            ),
+          ],
+          const SizedBox(height: 8),
+          // The bar's length is the product's orders; split by status.
+          LayoutBuilder(
+            builder: (context, c) => ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: c.maxWidth * p.orders / max,
+                height: 10,
+                child: Row(
+                  children: [
+                    for (final e in parts)
+                      Expanded(
+                        flex: e.$2,
+                        child: Container(color: meeshoStatusColor(e.$1)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final e in parts)
+                meeshoPill('${e.$1} ${e.$2}', meeshoStatusColor(e.$1)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              money('Sale value', rupeesPaise(p.saleValue)),
+              money('Meesho pays', rupeesPaise(p.meeshoPays)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
