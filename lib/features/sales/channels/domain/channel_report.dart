@@ -86,6 +86,10 @@ class LastUpload {
 class BankDay {
   final String date;
   final bool received;
+
+  /// The payment date has come but Meesho hasn't sent the money yet (no
+  /// Transaction ID in the Paid file).
+  final bool processing;
   final int orders;
   final double orderMoney;
   final double adsCut;
@@ -93,6 +97,7 @@ class BankDay {
   BankDay.fromJson(Map<String, dynamic> j)
     : date = '${j['date']}',
       received = j['status'] == 'received',
+      processing = j['status'] == 'processing',
       orders = _i(j['orders']),
       orderMoney = _d(j['order_money']),
       adsCut = _d(j['ads_cut']),

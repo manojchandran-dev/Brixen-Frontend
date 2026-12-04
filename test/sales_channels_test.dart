@@ -168,6 +168,15 @@ final _report = MeeshoReport.fromJson({
       'ads_cut': 760.93,
       'you_get': 559.55,
     },
+    // In a Paid file but no Transaction ID yet: Meesho hasn't sent it.
+    {
+      'date': '2026-12-03',
+      'status': 'processing',
+      'orders': 1,
+      'order_money': 316.73,
+      'ads_cut': 100.56,
+      'you_get': 216.17,
+    },
     {
       'date': '2026-12-04',
       'status': 'upcoming',
@@ -494,6 +503,12 @@ void main() {
       scrollable: _vertical,
     );
     expect(find.textContaining('taken from your next payment'), findsOneWidget);
+    // 3 Dec: in the Paid file but not sent yet -> Processing, not Received.
+    expect(find.text('⌛ Processing'), findsOneWidget);
+    expect(
+      find.text('Processing · not sent yet · ads −₹100.56'),
+      findsOneWidget,
+    );
     // Bank payments by month: December (newest, upcoming) open, November
     // closed until tapped.
     expect(find.text('7 orders · ₹1,320.48'), findsNothing);

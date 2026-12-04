@@ -336,17 +336,34 @@ class _BankPaymentsState extends State<_BankPayments> {
 
   @override
   Widget build(BuildContext context) {
-    double total(bool received) => widget.days
-        .where((d) => d.received == received)
-        .fold(0.0, (a, d) => a + d.youGet);
+    double total(bool Function(BankDay) test) =>
+        widget.days.where(test).fold(0.0, (a, d) => a + d.youGet);
+    // Processing: the date has come, Meesho hasn't sent the money yet.
+    final processing = widget.days.any((d) => d.processing);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            _BankTotal('✅ Received', total(true), AppColors.positiveDeep),
+            _BankTotal(
+              '✅ Received',
+              total((d) => d.received),
+              AppColors.positiveDeep,
+            ),
+            if (processing) ...[
+              const SizedBox(width: 8),
+              _BankTotal(
+                '⌛ Processing',
+                total((d) => d.processing),
+                AppColors.brandDeep,
+              ),
+            ],
             const SizedBox(width: 8),
-            _BankTotal('⏳ Upcoming', total(false), AppColors.brand),
+            _BankTotal(
+              '⏳ Upcoming',
+              total((d) => !d.received && !d.processing),
+              AppColors.brand,
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -487,7 +504,11 @@ class _BankRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = d.received ? AppColors.positiveDeep : AppColors.brand;
+    final color = d.received
+        ? AppColors.positiveDeep
+        : d.processing
+        ? AppColors.brandDeep
+        : AppColors.brand;
     final day = DateTime.parse(d.date);
     final ads = d.adsCut > 0 ? ' · ads −${rupeesPaise(d.adsCut)}' : '';
     return Padding(
@@ -541,7 +562,11 @@ class _BankRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${d.received ? 'Received' : 'Upcoming'}$ads',
+                  '${d.received
+                      ? 'Received'
+                      : d.processing
+                      ? 'Processing · not sent yet'
+                      : 'Upcoming'}$ads',
                   style: TextStyle(color: AppColors.textHint, fontSize: 11),
                 ),
               ],
@@ -557,7 +582,11 @@ class _BankRow extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Icon(
-            d.received ? Icons.check_circle_rounded : Icons.schedule_rounded,
+            d.received
+                ? Icons.check_circle_rounded
+                : d.processing
+                ? Icons.hourglass_top_rounded
+                : Icons.schedule_rounded,
             size: 16,
             color: color,
           ),
