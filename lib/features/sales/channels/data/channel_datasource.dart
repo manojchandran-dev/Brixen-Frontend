@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../domain/channel_report.dart';
-import '../domain/sales_channel.dart';
 
 final channelDatasourceProvider = Provider<ChannelDatasource>(
   (ref) => ChannelDatasource(ref.read(dioProvider)),
@@ -28,31 +27,35 @@ class ChannelDatasource {
     }
   }
 
-  /// Uploads [bytes] for [upload]: with [preview] the server only reads it
-  /// (rows found, bad rows); without, it saves.
-  Future<UploadResult> upload(
+  /// Uploads several files at once (.csv, .xlsx or .zip); the server finds
+  /// each one's kind. With [preview] it only reads them (counts, bad rows,
+  /// already saved); without, it saves. One result per file (a .zip's files
+  /// each count).
+  Future<List<ChannelFileResult>> uploadFiles(
     String channel,
-    ChannelUpload upload, {
-    required String fileName,
-    required Uint8List bytes,
+    List<({String name, Uint8List bytes})> files, {
     required bool preview,
   }) => _call(() async {
+    final form = FormData();
+    form.files.addAll([
+      for (final f in files)
+        MapEntry('files', MultipartFile.fromBytes(f.bytes, filename: f.name)),
+    ]);
     final resp = await _dio.post(
-      ApiEndpoints.salesChannel(
-        channel,
-        upload.isPayment ? 'payments' : 'orders',
+      ApiEndpoints.salesChannel(channel, 'files'),
+      queryParameters: {if (preview) 'preview': '1'},
+      data: form,
+      // Reading a few workbooks can take a while.
+      options: Options(
+        receiveTimeout: const Duration(seconds: 120),
+        sendTimeout: const Duration(seconds: 120),
       ),
-      queryParameters: {
-        if (upload.isPayment) 'kind': upload.kind,
-        if (preview) 'preview': '1',
-      },
-      data: FormData.fromMap({
-        'file': MultipartFile.fromBytes(bytes, filename: fileName),
-      }),
-      // Parsing a payment workbook can take a moment.
-      options: Options(receiveTimeout: const Duration(seconds: 60)),
     );
-    return UploadResult.fromJson(_data(resp));
+    final list = _data(resp)['files'] as List? ?? const [];
+    return [
+      for (final f in list)
+        ChannelFileResult.fromJson((f as Map).cast<String, dynamic>()),
+    ];
   });
 
   /// The last upload of each kind (null = never).

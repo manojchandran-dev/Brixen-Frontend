@@ -185,6 +185,18 @@ final _report = MeeshoReport.fromJson({
       'meesho_pays': 584.21,
     },
   ],
+  'gst': {
+    'sales': {'orders': 3, 'taxable': 900, 'tax': 45, 'invoice': 945},
+    'returns': {'orders': 1, 'taxable': 300, 'tax': 15},
+    'net_taxable': 600,
+    'net_tax': 30,
+    'by_rate': [
+      {'rate': 5, 'orders': 3, 'taxable': 900, 'tax': 45},
+    ],
+    'by_state': [
+      {'state': 'Kerala', 'orders': 2, 'taxable': 600, 'tax': 30},
+    ],
+  },
   'orders': _orderRows,
 });
 
@@ -336,12 +348,22 @@ void main() {
       expect(find.text(newer), findsOneWidget);
       expect(find.text(older), findsNothing);
 
-      // + opens the sheet with the three uploads.
+      // + opens the one upload sheet, listing the files it takes.
       await tester.tap(find.byIcon(Icons.add_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Upload Meesho files'), findsOneWidget);
-      expect(find.text('Payment file — Upcoming'), findsOneWidget);
+      expect(find.text('Choose files'), findsOneWidget);
+      for (final t in [
+        'Orders',
+        'Payments — Paid',
+        'Payments — Upcoming',
+        'Ads cost',
+        'GST report',
+      ]) {
+        expect(find.text(t), findsOneWidget);
+      }
       expect(find.textContaining('Last: 3 Dec'), findsOneWidget);
+      expect(find.text('Not uploaded yet'), findsNWidgets(4));
       await tester.tapAt(const Offset(10, 10)); // close the sheet
       await tester.pumpAndSettle();
 
@@ -433,6 +455,14 @@ void main() {
       300,
       scrollable: _vertical,
     );
+    // GST from the GST report, by rate and state.
+    await tester.scrollUntilVisible(
+      find.text('Net GST'),
+      300,
+      scrollable: _vertical,
+    );
+    expect(find.text('5% GST'), findsOneWidget);
+    expect(find.text('Kerala'), findsOneWidget);
     // No upload button and no order list in Reports.
     expect(find.text('Upload files'), findsNothing);
     expect(find.byType(TextField), findsNothing);
@@ -463,7 +493,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Payment file — Upcoming'), findsOneWidget);
+    expect(find.text('Choose files'), findsOneWidget);
+    // The last kind scrolls into view on a short phone.
+    await tester.scrollUntilVisible(
+      find.text('GST report'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -478,6 +519,44 @@ void main() {
     );
     expect(find.text('Upload files'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('upload preview says how many rows are already saved', () {
+    final again = UploadResult.fromJson({
+      'kind': 'orders',
+      'file_name': 'Orders.csv',
+      'rows_found': 18,
+      'already_saved': 18,
+      'new_rows': 0,
+      'bad_rows': [],
+    });
+    expect(again.alreadySaved, 18);
+    expect(again.newRows, 0);
+    // An older server doesn't send them.
+    final old = UploadResult.fromJson({'kind': 'orders', 'rows_found': 2});
+    expect(old.alreadySaved, isNull);
+    expect(old.newRows, isNull);
+  });
+
+  test('one upload: each file says what it was read as, or why not', () {
+    final ok = ChannelFileResult.fromJson({
+      'file_name': 'gst_sales.xlsx',
+      'from_zip': 'gst_report.zip',
+      'kind': 'gst',
+      'rows_found': 3,
+      'bad_rows': [],
+    });
+    expect(ok.ok, isTrue);
+    expect(ok.kind, 'gst');
+    expect(ok.fromZip, 'gst_report.zip');
+    expect(ok.result?.rowsFound, 3);
+    final bad = ChannelFileResult.fromJson({
+      'file_name': 'notes.csv',
+      'error': 'We couldn\x27t tell what this file is.',
+    });
+    expect(bad.ok, isFalse);
+    expect(bad.kind, isNull);
+    expect(bad.result, isNull);
   });
 
   testWidgets('Flipkart and Amazon are coming soon', (tester) async {

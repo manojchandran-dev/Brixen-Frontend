@@ -124,7 +124,144 @@ class MeeshoReportView extends StatelessWidget {
             ],
           ),
         ),
+        if (r.gst != null) ...[gap, _GstCard(r.gst!)],
       ],
+    );
+  }
+}
+
+/// GST from Meesho's GST report: sales, returns, net tax, by rate and by state.
+class _GstCard extends StatelessWidget {
+  final MeeshoGst g;
+  const _GstCard(this.g);
+
+  @override
+  Widget build(BuildContext context) {
+    Widget stat(String label, String value, Color color) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    Widget heading(String t) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Text(
+        t,
+        style: TextStyle(
+          color: AppColors.textHint,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
+        ),
+      ),
+    );
+    Widget row(GstGroup x) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              x.label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Text(
+            '${x.orders} · ',
+            style: TextStyle(color: AppColors.textHint, fontSize: 11.5),
+          ),
+          Text(
+            '${rupeesPaise(x.taxable)} + ${rupeesPaise(x.tax)}',
+            style: TextStyle(
+              color: AppColors.ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+    return ReportCard(
+      title: 'GST',
+      caption: 'From the GST report files',
+      allTime: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              stat(
+                'Sales · ${g.salesOrders}',
+                rupeesPaise(g.taxable),
+                AppColors.brand,
+              ),
+              const SizedBox(width: 8),
+              stat('GST on sales', rupeesPaise(g.tax), AppColors.brand),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              stat(
+                'Returns · ${g.returnsOrders}',
+                rupeesPaise(g.returnsTaxable),
+                AppColors.dangerFill,
+              ),
+              const SizedBox(width: 8),
+              stat(
+                'GST on returns',
+                rupeesPaise(g.returnsTax),
+                AppColors.dangerFill,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              stat(
+                'Net taxable',
+                rupeesPaise(g.netTaxable),
+                AppColors.positiveDeep,
+              ),
+              const SizedBox(width: 8),
+              stat('Net GST', rupeesPaise(g.netTax), AppColors.positiveDeep),
+            ],
+          ),
+          if (g.byRate.isNotEmpty) ...[
+            heading('BY GST RATE · ORDERS · TAXABLE + TAX'),
+            for (final x in g.byRate) row(x),
+          ],
+          if (g.byState.isNotEmpty) ...[
+            heading('TOP STATES'),
+            for (final x in g.byState) row(x),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -168,8 +305,8 @@ class _Empty extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'Then add the Paid and Upcoming payment files to see your bank '
-          'money, ads and RTO loss.',
+          'Then add the payment, ads and GST files — all in one upload — to '
+          'see your bank money, ads, RTO loss and GST.',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
         ),

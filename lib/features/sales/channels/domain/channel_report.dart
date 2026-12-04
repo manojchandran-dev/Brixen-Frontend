@@ -32,6 +32,11 @@ class UploadResult {
   final List<BadRow> badRows;
   final List<String> warnings;
 
+  /// Rows in the file that are already saved (a save updates them, never
+  /// adds them again) and rows that are new. Null from an older server.
+  final int? alreadySaved;
+  final int? newRows;
+
   /// Rows written; null for a preview.
   final int? saved;
   UploadResult.fromJson(Map<String, dynamic> j)
@@ -41,7 +46,28 @@ class UploadResult {
       adsFound = _i(j['ads_found']),
       badRows = [for (final b in _l(j['bad_rows'])) BadRow.fromJson(b)],
       warnings = [for (final w in (j['warnings'] as List? ?? const [])) '$w'],
+      alreadySaved = j['already_saved'] == null ? null : _i(j['already_saved']),
+      newRows = j['new_rows'] == null ? null : _i(j['new_rows']),
       saved = j['saved'] == null ? null : _i(j['saved']);
+}
+
+/// One file of a multi-file upload (POST /:channel/files): the kind the
+/// server found (orders · paid · upcoming · ads · gst), its counts in
+/// [result], or why it can't be read ([error]). [fromZip]: the .zip it was in.
+class ChannelFileResult {
+  final String fileName;
+  final String? fromZip;
+  final String? kind;
+  final String? error;
+  final UploadResult? result;
+  ChannelFileResult.fromJson(Map<String, dynamic> j)
+    : fileName = '${j['file_name'] ?? ''}',
+      fromZip = j['from_zip'] as String?,
+      kind = j['kind'] as String?,
+      error = j['error'] as String?,
+      result = j['error'] == null ? UploadResult.fromJson(j) : null;
+
+  bool get ok => error == null;
 }
 
 class LastUpload {
@@ -170,6 +196,9 @@ class MeeshoReport {
   final List<OrderTypeRow> adVsNormal;
   final List<ChannelOrder> allOrders;
 
+  /// From the GST report; null when none is uploaded.
+  final MeeshoGst? gst;
+
   MeeshoReport.fromJson(Map<String, dynamic> j)
     : empty = j['empty'] == true,
       adsShare = _m(j['summary'])['ads_share'] == null
@@ -198,5 +227,55 @@ class MeeshoReport {
       adVsNormal = [
         for (final r in _l(j['ad_vs_normal'])) OrderTypeRow.fromJson(r),
       ],
-      allOrders = [for (final o in _l(j['orders'])) ChannelOrder.fromJson(o)];
+      allOrders = [for (final o in _l(j['orders'])) ChannelOrder.fromJson(o)],
+      gst = j['gst'] is Map
+          ? MeeshoGst.fromJson((j['gst'] as Map).cast<String, dynamic>())
+          : null;
+}
+
+/// GST from Meesho's GST report: sales and returns, by rate, by state.
+class MeeshoGst {
+  final int salesOrders;
+  final double taxable;
+  final double tax;
+  final double invoice;
+  final int returnsOrders;
+  final double returnsTaxable;
+  final double returnsTax;
+  final double netTaxable;
+  final double netTax;
+  final List<GstGroup> byRate;
+  final List<GstGroup> byState;
+  MeeshoGst.fromJson(Map<String, dynamic> j)
+    : salesOrders = _i(_m(j['sales'])['orders']),
+      taxable = _d(_m(j['sales'])['taxable']),
+      tax = _d(_m(j['sales'])['tax']),
+      invoice = _d(_m(j['sales'])['invoice']),
+      returnsOrders = _i(_m(j['returns'])['orders']),
+      returnsTaxable = _d(_m(j['returns'])['taxable']),
+      returnsTax = _d(_m(j['returns'])['tax']),
+      netTaxable = _d(j['net_taxable']),
+      netTax = _d(j['net_tax']),
+      byRate = [
+        for (final g in _l(j['by_rate']))
+          GstGroup(
+            '${_d(g['rate']) % 1 == 0 ? _d(g['rate']).toInt() : _d(g['rate'])}% GST',
+            g,
+          ),
+      ],
+      byState = [
+        for (final g in _l(j['by_state'])) GstGroup('${g['state']}', g),
+      ];
+}
+
+/// One GST row: a rate ("5% GST") or a state, with its orders and amounts.
+class GstGroup {
+  final String label;
+  final int orders;
+  final double taxable;
+  final double tax;
+  GstGroup(this.label, Map<String, dynamic> j)
+    : orders = _i(j['orders']),
+      taxable = _d(j['taxable']),
+      tax = _d(j['tax']);
 }

@@ -1,29 +1,25 @@
 import 'package:flutter/material.dart';
 
-/// An online channel's upload card: which file it takes and where to get it.
+/// A kind of file a channel takes (all go through one upload; the server
+/// tells them apart): what it's called, where to download it, its look.
 class ChannelUpload {
-  /// orders · paid · upcoming (the API's upload kinds).
+  /// orders · paid · upcoming · ads · gst (the API's kinds).
   final String kind;
   final String title;
 
-  /// Where the seller downloads the file, step by step.
+  /// Where the seller downloads the file.
   final String howTo;
-  final List<String> extensions;
   final IconData icon;
   const ChannelUpload({
     required this.kind,
     required this.title,
     required this.howTo,
-    required this.extensions,
     required this.icon,
   });
-
-  /// orders → `orders`; paid/upcoming → `payments?kind=`.
-  bool get isPayment => kind != 'orders';
 }
 
-/// A sales channel tab. Own Sale is the existing Sales list; an online channel
-/// has upload cards and a report. Adding Flipkart or Amazon means filling in
+/// A sales channel. Own Sale is the existing Sales list; an online channel
+/// has its files (one upload for all) and a report. Adding Flipkart or Amazon means filling in
 /// its uploads here and a parser on the server, not a new page.
 class SalesChannel {
   final String id;
@@ -60,28 +56,33 @@ class SalesChannel {
     uploads: [
       ChannelUpload(
         kind: 'orders',
-        title: 'Orders file',
-        howTo: 'Supplier panel → Orders → Download (.csv)',
-        extensions: ['csv', 'xlsx'],
+        title: 'Orders',
+        howTo: 'Orders → Download (.csv)',
         icon: Icons.inventory_2_rounded,
       ),
       ChannelUpload(
         kind: 'paid',
-        title: 'Payment file — Paid',
-        howTo:
-            'Payments → Download → Previous payments → unzip '
-            '(PREVIOUS_PAYMENT .xlsx)',
-        extensions: ['xlsx'],
+        title: 'Payments — Paid',
+        howTo: 'Payments → Previous payments (.zip or .xlsx)',
         icon: Icons.account_balance_rounded,
       ),
       ChannelUpload(
         kind: 'upcoming',
-        title: 'Payment file — Upcoming',
-        howTo:
-            'Payments → Download → Outstanding payments → unzip '
-            '(OUTSTANDING_PAYMENT .xlsx)',
-        extensions: ['xlsx'],
+        title: 'Payments — Upcoming',
+        howTo: 'Payments → Outstanding payments (.zip or .xlsx)',
         icon: Icons.schedule_rounded,
+      ),
+      ChannelUpload(
+        kind: 'ads',
+        title: 'Ads cost',
+        howTo: 'Ads → Ads cost (.xlsx or .csv)',
+        icon: Icons.campaign_rounded,
+      ),
+      ChannelUpload(
+        kind: 'gst',
+        title: 'GST report',
+        howTo: 'GST → GST report (.zip, .xlsx or .csv)',
+        icon: Icons.receipt_rounded,
       ),
     ],
   );
