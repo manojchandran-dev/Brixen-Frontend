@@ -140,6 +140,10 @@ class ExpenseMonth {
   final double charges;
   final double ads;
   final double total;
+
+  /// What customers paid for the orders that went out, and sales − total.
+  final double sales;
+  final double profit;
   const ExpenseMonth({
     required this.month,
     this.orders = 0,
@@ -147,6 +151,8 @@ class ExpenseMonth {
     this.charges = 0,
     this.ads = 0,
     this.total = 0,
+    this.sales = 0,
+    this.profit = 0,
   });
 
   factory ExpenseMonth.fromJson(Map<String, dynamic> j) => ExpenseMonth(
@@ -156,6 +162,46 @@ class ExpenseMonth {
     charges: _d(j['charges']),
     ads: _d(j['ads']),
     total: _d(j['total']),
+    sales: _d(j['sales']),
+    profit: _d(j['profit']),
+  );
+}
+
+/// One product's profit, before ads (ads aren't per product).
+class ProductProfit {
+  final String key;
+  final String product;
+  final int orders;
+  final int returned;
+
+  /// False when some of its orders have no product costs (counted as ₹0).
+  final bool hasCost;
+  final double sales;
+  final double productCost;
+  final double charges;
+  final double profit;
+  const ProductProfit({
+    required this.key,
+    required this.product,
+    this.orders = 0,
+    this.returned = 0,
+    this.hasCost = true,
+    this.sales = 0,
+    this.productCost = 0,
+    this.charges = 0,
+    this.profit = 0,
+  });
+
+  factory ProductProfit.fromJson(Map<String, dynamic> j) => ProductProfit(
+    key: '${j['key']}',
+    product: '${j['product'] ?? j['key']}',
+    orders: _i(j['orders']),
+    returned: _i(j['returned']),
+    hasCost: j['has_cost'] != false,
+    sales: _d(j['sales']),
+    productCost: _d(j['product_cost']),
+    charges: _d(j['charges']),
+    profit: _d(j['profit']),
   );
 }
 
@@ -176,6 +222,13 @@ class ChannelExpenses {
   final double ads;
   final double total;
 
+  /// What customers paid for the orders that went out; what the channel
+  /// pays you for them (sales − its charges); sales − every expense.
+  final double sales;
+  final double payout;
+  final double profit;
+  final List<ProductProfit> byProduct;
+
   /// Orders not in a payment file yet (their charges aren't known).
   final int chargesWaiting;
 
@@ -183,6 +236,11 @@ class ChannelExpenses {
   final int uncostedProducts;
   final int uncostedOrders;
   final int returnedOrders;
+
+  /// Orders that stayed sold (delivered / shipped), and what the RTOs and
+  /// returns would have sold for.
+  final int soldOrders;
+  final double returnedValue;
   final List<ExpenseSlice> breakdown;
   final List<ExpenseMonth> months;
 
@@ -199,10 +257,16 @@ class ChannelExpenses {
     this.charges = 0,
     this.ads = 0,
     this.total = 0,
+    this.sales = 0,
+    this.payout = 0,
+    this.profit = 0,
+    this.byProduct = const [],
     this.chargesWaiting = 0,
     this.uncostedProducts = 0,
     this.uncostedOrders = 0,
     this.returnedOrders = 0,
+    this.soldOrders = 0,
+    this.returnedValue = 0,
     this.breakdown = const [],
     this.months = const [],
     this.products = const [],
@@ -219,10 +283,18 @@ class ChannelExpenses {
       charges: _d(s['charges']),
       ads: _d(s['ads']),
       total: _d(s['total']),
+      sales: _d(s['sales']),
+      payout: _d(s['payout']),
+      profit: _d(s['profit']),
+      byProduct: [
+        for (final p in _list(j['by_product'])) ProductProfit.fromJson(p),
+      ],
       chargesWaiting: _i(s['charges_waiting']),
       uncostedProducts: _i(s['uncosted_products']),
       uncostedOrders: _i(s['uncosted_orders']),
       returnedOrders: _i(s['returned_orders']),
+      soldOrders: _i(s['sold_orders']),
+      returnedValue: _d(s['returned_value']),
       breakdown: [
         for (final b in _list(j['breakdown']))
           ExpenseSlice('${b['name']}', '${b['kind']}', _d(b['amount'])),

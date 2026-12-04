@@ -495,8 +495,11 @@ void main() {
     // Numbers only: no "per pack" (products sell at different prices).
     expect(find.textContaining('per pack'), findsNothing);
     expect(find.textContaining('Left per'), findsNothing);
-    expect(find.text('₹1,183.10'), findsOneWidget);
-    expect(find.text('₹357.05'), findsOneWidget);
+    // Order money: on its tile and in "Where your money is".
+    expect(find.text('₹1,183.10'), findsNWidgets(2));
+    expect(find.text('🟰 You get (after ads)'), findsOneWidget);
+    expect(find.text('Where your money is'), findsOneWidget);
+    expect(find.text('₹357.05'), findsNWidgets(2));
     await tester.scrollUntilVisible(
       find.text('−₹58.86').first,
       300,

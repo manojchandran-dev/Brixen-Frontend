@@ -20,20 +20,45 @@ class MeeshoReportView extends StatelessWidget {
     final r = report;
     if (r.empty) return _Empty(onUpload: onUpload);
     const gap = SizedBox(height: 14);
+    // Order money − ads = what you get; split into received, dated
+    // (coming soon) and not dated yet (after delivery), so it adds up.
+    final youGet = r.received + r.comingSoon + r.afterDelivery;
+    final pct = youGet > 0 ? ' · ${(r.received / youGet * 100).round()}%' : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ReportSummary([
           ReportStat(
+            Icons.payments_rounded,
+            '💰 Order money',
+            rupeesPaise(r.orderMoney),
+            AppColors.brand,
+            allTime: true,
+          ),
+          ReportStat(
+            Icons.campaign_rounded,
+            '📢 Ads cut',
+            '− ${rupeesPaise(r.adsCut)}',
+            AppColors.dangerFill,
+            allTime: true,
+          ),
+          ReportStat(
+            Icons.savings_rounded,
+            '🟰 You get (after ads)',
+            rupeesPaise(youGet),
+            AppColors.brandDeep,
+            allTime: true,
+          ),
+          ReportStat(
             Icons.account_balance_rounded,
-            '✅ Received in bank',
+            '✅ Received in bank$pct',
             rupeesPaise(r.received),
             AppColors.positiveDeep,
             allTime: true,
           ),
           ReportStat(
             Icons.schedule_rounded,
-            '⏳ Coming soon',
+            '⏳ Payment dated, not sent',
             rupeesPaise(r.comingSoon),
             AppColors.brand,
             allTime: true,
@@ -46,27 +71,15 @@ class MeeshoReportView extends StatelessWidget {
             allTime: true,
           ),
           ReportStat(
-            Icons.campaign_rounded,
-            '📢 Ads cut',
-            rupeesPaise(r.adsCut),
-            AppColors.dangerFill,
-            allTime: true,
-          ),
-          ReportStat(
             Icons.inventory_2_rounded,
             '📦 Orders · ${r.delivered} delivered',
             '${r.orders}',
             AppColors.brandDeep,
             allTime: true,
           ),
-          ReportStat(
-            Icons.payments_rounded,
-            '💰 Order money',
-            rupeesPaise(r.orderMoney),
-            AppColors.positiveDeep,
-            allTime: true,
-          ),
         ]),
+        gap,
+        _MoneyFlow(r, youGet: youGet),
         gap,
         ReportCard(
           title: 'Bank payments',
@@ -1153,6 +1166,134 @@ class _MiniMoney extends StatelessWidget {
 /// Ads cost: the total and its share of the order money (as a bar), ads cut
 /// by month, and ad orders next to normal orders. No per-piece figure: the
 /// products sell at different prices.
+/// Where Meesho's money is: order money − ads = you get, and how much of
+/// that is in the bank, dated for payment, or waiting for delivery.
+class _MoneyFlow extends StatelessWidget {
+  final MeeshoReport r;
+  final double youGet;
+  const _MoneyFlow(this.r, {required this.youGet});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(String label, String value, Color color, {bool bold = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: bold ? AppColors.ink : AppColors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              Text(
+                value,
+                style: TextStyle(
+                  color: color,
+                  fontSize: bold ? 15 : 13.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        );
+    final parts = [
+      ('Received in bank', r.received, AppColors.positiveDeep),
+      ('Payment dated, not sent', r.comingSoon, AppColors.brand),
+      ('After delivery', r.afterDelivery, AppColors.accentTeal),
+    ];
+    final positive = parts.where((p) => p.$2 > 0).toList();
+    return ReportCard(
+      title: 'Where your money is',
+      caption: 'Order money less ads, and how much has reached the bank',
+      allTime: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          line('Order money', rupeesPaise(r.orderMoney), AppColors.ink),
+          line('Ads cut', '− ${rupeesPaise(r.adsCut)}', AppColors.dangerFill),
+          Divider(height: 12, color: Theme.of(context).dividerColor),
+          line(
+            'You get',
+            rupeesPaise(youGet),
+            AppColors.brandDeep,
+            bold: true,
+          ),
+          if (positive.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                height: 12,
+                child: Row(
+                  children: [
+                    for (final p in positive)
+                      Expanded(
+                        flex: (p.$2 * 100).round().clamp(1, 1 << 30),
+                        child: Container(color: p.$3),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (final p in parts)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: p.$3,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      p.$1,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    child: Text(
+                      youGet > 0 ? '${(p.$2 / youGet * 100).round()}%' : '—',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: AppColors.textHint,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    rupeesPaise(p.$2),
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AdsCard extends StatelessWidget {
   final MeeshoReport r;
   const _AdsCard(this.r);

@@ -81,8 +81,8 @@ class CompanyReportsHub extends StatelessWidget {
             child: TabBarView(
               children: [
                 SalesChannelReports(),
-                CompanyExpenseReport(),
-                CompanyProfitLossReport(),
+                ExpenseChannelReports(),
+                ProfitChannelReports(),
                 CompanyCustomerReport(),
                 CompanyProductReport(),
                 CompanyEmployeeReport(),

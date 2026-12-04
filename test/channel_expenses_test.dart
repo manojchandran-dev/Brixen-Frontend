@@ -1,6 +1,7 @@
 import 'package:brixen/features/expenses/channels/data/channel_expense_datasource.dart';
 import 'package:brixen/features/expenses/channels/domain/channel_expenses.dart';
 import 'package:brixen/features/expenses/channels/presentation/channel_expenses_page.dart';
+import 'package:brixen/features/expenses/channels/presentation/channel_money_report.dart';
 import 'package:brixen/features/navigation/presentation/providers/nav_modules_provider.dart';
 import 'package:brixen/features/permissions/presentation/providers/module_access_provider.dart';
 import 'package:brixen/features/sales/channels/domain/sales_channel.dart';
@@ -16,6 +17,9 @@ final _expenses = {
     'charges': 150,
     'ads': 75,
     'total': 345,
+    'sales': 600,
+    'payout': 450,
+    'profit': 255,
     'charges_waiting': 0,
     'uncosted_products': 1,
     'uncosted_orders': 1,
@@ -35,6 +39,8 @@ final _expenses = {
       'charges': 150,
       'ads': 75,
       'total': 345,
+      'sales': 300,
+      'profit': -45,
     },
     {
       'month': '2026-10',
@@ -43,6 +49,32 @@ final _expenses = {
       'charges': 0,
       'ads': 0,
       'total': 0,
+      'sales': 300,
+      'profit': 300,
+    },
+  ],
+  'by_product': [
+    {
+      'key': 'SKU2',
+      'product': 'Frock | Pack of 2 | Cotton',
+      'orders': 1,
+      'returned': 0,
+      'has_cost': false,
+      'sales': 300,
+      'product_cost': 0,
+      'charges': 0,
+      'profit': 300,
+    },
+    {
+      'key': 'SKU1',
+      'product': 'Kids tee',
+      'orders': 2,
+      'returned': 1,
+      'has_cost': true,
+      'sales': 300,
+      'product_cost': 120,
+      'charges': 150,
+      'profit': 30,
     },
   ],
   'products': [
@@ -129,7 +161,7 @@ class _Fake implements ChannelExpenseDatasource {
   }
 }
 
-Widget _app(_Fake fake, SalesChannel channel) => ProviderScope(
+Widget _app(_Fake fake, SalesChannel channel, {Widget? home}) => ProviderScope(
   overrides: [
     channelExpenseDatasourceProvider.overrideWithValue(fake),
     navModulesProvider.overrideWith((ref) async => const []),
@@ -142,7 +174,7 @@ Widget _app(_Fake fake, SalesChannel channel) => ProviderScope(
       ),
     ),
   ],
-  child: MaterialApp(home: ChannelExpensesPage(channel: channel)),
+  child: MaterialApp(home: home ?? ChannelExpensesPage(channel: channel)),
 );
 
 void _phone(WidgetTester tester, {double width = 390}) {
@@ -152,7 +184,7 @@ void _phone(WidgetTester tester, {double width = 390}) {
 }
 
 void main() {
-  testWidgets('Meesho expenses: total, parts, set-costs nudge, orders', (
+  testWidgets('Expenses → Meesho: product costs only, no order list', (
     tester,
   ) async {
     _phone(tester);
@@ -161,13 +193,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Meesho expenses'), findsOneWidget);
-    expect(find.text('₹345.00'), findsOneWidget);
-    expect(find.text('Set costs for 1 product'), findsOneWidget);
-    expect(find.text('Where the money goes'), findsOneWidget);
-
-    // The orders, below the cards.
+    expect(find.text('Kids tee'), findsOneWidget);
+    expect(find.text('1 of 2 products costed'), findsOneWidget);
+    // Kids tee's costs, each with its amount; Packing is lost on return.
+    expect(find.text('T-shirt'), findsOneWidget);
+    expect(find.text('on return'), findsOneWidget);
+    expect(find.text('₹105'), findsWidgets);
     await tester.scrollUntilVisible(
-      find.text('After payment file'),
+      find.textContaining('Reports → Expenses'),
       300,
       scrollable: find
           .byWidgetPredicate(
@@ -175,23 +208,111 @@ void main() {
           )
           .first,
     );
-    expect(find.text('Not set'), findsOneWidget);
-    expect(find.text('Labour'), findsWidgets);
+    expect(find.text('Set costs'), findsOneWidget);
+    // No orders and no totals here.
+    expect(fake.queries, isEmpty);
+    expect(find.text('Orders'), findsNothing);
+  });
 
-    // A month chip asks the server for that month only.
-    await tester.drag(
-      find
-          .byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          )
-          .first,
-      const Offset(0, 3000),
+  testWidgets('Reports → Expenses (Meesho): numbers and charts, Week/Month/All', (
+    tester,
+  ) async {
+    _phone(tester);
+    final fake = _Fake();
+    await tester.pumpWidget(
+      _app(
+        fake,
+        SalesChannel.meesho,
+        home: const Scaffold(
+          body: ChannelMoneyReport(channel: SalesChannel.meesho),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Oct 2026'));
+    // The Own-style summary tiles.
+    expect(find.text('Total expenses'), findsOneWidget);
+    expect(find.text('₹345'), findsOneWidget);
+    expect(find.text('Set costs for 1 product'), findsOneWidget);
+    expect(find.text('Where the money goes'), findsOneWidget);
+    // Numbers only: the server is asked for no order list.
+    expect(fake.queries.last['limit'], '0');
+
+    // Month (the default) is the last 30 days, up to today.
+    final now = DateTime.now();
+    String day(DateTime d) =>
+        '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+    expect(fake.queries.last['to'], day(now));
+    expect(
+      fake.queries.last['from'],
+      day(DateTime(now.year, now.month, now.day - 29)),
+    );
+    // All: no dates.
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
-    expect(fake.queries.last['from'], '2026-10-01');
-    expect(fake.queries.last['to'], '2026-10-31');
+    expect(fake.queries.last.containsKey('from'), isFalse);
+    expect(fake.queries.last.containsKey('to'), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reports → Profit (Meesho): sales − expenses, by product', (
+    tester,
+  ) async {
+    _phone(tester, width: 360);
+    final fake = _Fake();
+    await tester.pumpWidget(
+      _app(
+        fake,
+        SalesChannel.meesho,
+        home: const Scaffold(
+          body: ChannelMoneyReport(channel: SalesChannel.meesho, profit: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // As in Own Sale: net sales, gross profit (sales − product costs),
+    // expenses (Meesho charges + ads), net profit.
+    expect(find.text('Net sales'), findsOneWidget);
+    expect(find.text('Gross profit · 80.0%'), findsOneWidget);
+    expect(find.text('₹480'), findsOneWidget);
+    expect(find.text('₹225'), findsOneWidget);
+    expect(find.text('Net profit · 42.5%'), findsOneWidget);
+    expect(find.text('₹255'), findsOneWidget);
+    expect(find.text('Meesho pays you'), findsOneWidget);
+    // The statement: sales, Meesho's charges, what Meesho pays, costs.
+    expect(find.text('Profit & loss statement'), findsOneWidget);
+    expect(find.text('₹600.00'), findsOneWidget);
+    final list0 = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Gross profit'),
+      200,
+      scrollable: list0,
+    );
+    expect(find.text('₹480.00'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Net profit'),
+      200,
+      scrollable: list0,
+    );
+    expect(find.text('− ₹100.00'), findsOneWidget); // T-shirt
+
+    final list = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Profit by product'),
+      300,
+      scrollable: list,
+    );
+    await tester.scrollUntilVisible(find.text('Frock'), 300, scrollable: list);
+    // The short name; costs missing are flagged.
+    expect(find.text('Product costs not set'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Product costs: edit one product and save (small phone)', (
@@ -202,13 +323,27 @@ void main() {
     await tester.pumpWidget(_app(fake, SalesChannel.meesho));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Product costs'));
-    await tester.pumpAndSettle();
-    expect(find.text('Product costs'), findsWidgets);
-    expect(find.text('Set costs'), findsOneWidget);
-
     // Frock has no costs: Product, Packing, Labour to start.
-    await tester.tap(find.text('Frock').last);
+    await tester.scrollUntilVisible(
+      find.text('Set costs'),
+      300,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
+    // Clear of the floating bottom bar.
+    await tester.drag(
+      find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first,
+      const Offset(0, -250),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set costs'));
     await tester.pumpAndSettle();
     expect(find.text('Costs per piece'), findsOneWidget);
     final amounts = find.byWidgetPredicate(
