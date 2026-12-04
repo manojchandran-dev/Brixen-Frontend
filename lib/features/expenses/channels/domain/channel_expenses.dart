@@ -240,6 +240,9 @@ class ChannelExpenses {
   /// Orders that stayed sold (delivered / shipped), and what the RTOs and
   /// returns would have sold for.
   final int soldOrders;
+
+  /// Orders delivered (sold orders less those still shipping).
+  final int deliveredOrders;
   final double returnedValue;
   final List<ExpenseSlice> breakdown;
   final List<ExpenseMonth> months;
@@ -266,6 +269,7 @@ class ChannelExpenses {
     this.uncostedOrders = 0,
     this.returnedOrders = 0,
     this.soldOrders = 0,
+    this.deliveredOrders = 0,
     this.returnedValue = 0,
     this.breakdown = const [],
     this.months = const [],
@@ -294,6 +298,9 @@ class ChannelExpenses {
       uncostedOrders: _i(s['uncosted_orders']),
       returnedOrders: _i(s['returned_orders']),
       soldOrders: _i(s['sold_orders']),
+      deliveredOrders: s['delivered_orders'] == null
+          ? _i(s['sold_orders'])
+          : _i(s['delivered_orders']),
       returnedValue: _d(s['returned_value']),
       breakdown: [
         for (final b in _list(j['breakdown']))

@@ -96,63 +96,42 @@ class _ChannelMoneyReportState extends ConsumerState<ChannelMoneyReport> {
               '${d.chargesWaiting == 1 ? 'it' : 'them'} come later.',
             ),
         ];
-        final sold = d.soldOrders;
         final gain = d.profit >= 0;
         if (widget.profit) {
-          // As in Own Sale's profit report: net sales, gross profit (sales −
-          // product costs), expenses (the channel's charges + ads) and net
-          // profit, each with its share of sales.
-          final gross = d.sales - d.productCost;
-          final expenses = d.charges + d.ads;
-          String pct(double v) =>
-              d.sales > 0 ? '${(v / d.sales * 100).toStringAsFixed(1)}%' : '0%';
+          // Four tiles: net sales (what the channel pays for the orders,
+          // after its charges: the Sales report's order money) − total
+          // costs (product costs + ads) = net profit, and the RTO / returns.
+          // The working is in the statement below.
+          final costs = d.productCost + d.ads;
+          final share = d.payout > 0
+              ? ' · ${(d.profit / d.payout * 100).toStringAsFixed(1)}%'
+              : '';
           return [
             ReportSummary([
               ReportStat(
                 Icons.point_of_sale_rounded,
-                'Net sales',
-                rupees(d.sales),
-                AppColors.brand,
-                amount: d.sales,
-              ),
-              ReportStat(
-                Icons.trending_up_rounded,
-                'Gross profit · ${pct(gross)}',
-                rupees(gross),
-                AppColors.positive,
-                amount: gross,
-              ),
-              ReportStat(
-                Icons.receipt_long_rounded,
-                'Expenses',
-                rupees(expenses),
-                AppColors.brandDeep,
-                amount: expenses,
-              ),
-              ReportStat(
-                gain ? Icons.savings_rounded : Icons.trending_down_rounded,
-                '${gain ? 'Net profit' : 'Net loss'} · ${pct(d.profit)}',
-                rupees(d.profit),
-                gain ? AppColors.positive : AppColors.brandBlack,
-                amount: d.profit,
-              ),
-              ReportStat(
-                Icons.account_balance_rounded,
-                '${channel.label} pays you',
+                'Net sales · ${d.deliveredOrders} delivered',
                 rupees(d.payout),
-                AppColors.brandLight,
+                AppColors.brand,
                 amount: d.payout,
               ),
               ReportStat(
-                Icons.shopping_bag_rounded,
-                'Profit per sold order',
-                rupees(sold > 0 ? d.profit / sold : 0),
-                AppColors.positiveDeep,
-                amount: sold > 0 ? d.profit / sold : 0,
+                Icons.receipt_long_rounded,
+                'Total costs',
+                rupees(costs),
+                AppColors.brandDeep,
+                amount: costs,
+              ),
+              ReportStat(
+                gain ? Icons.savings_rounded : Icons.trending_down_rounded,
+                '${gain ? 'Net profit' : 'Net loss'}$share',
+                rupees(d.profit),
+                gain ? AppColors.positiveDeep : AppColors.brandBlack,
+                amount: d.profit,
               ),
               ReportStat(
                 Icons.keyboard_return_rounded,
-                'RTO / returns · ${rupees(d.returnedValue)} not sold',
+                'RTO / returns',
                 '${d.returnedOrders}',
                 AppColors.brandBlack,
               ),
@@ -652,11 +631,11 @@ class _Statement extends StatelessWidget {
         children: [
           heading('INCOME', Icons.payments_rounded, AppColors.positiveDeep),
           row(
-            'Sales',
-            d.sales,
+            'Net sales',
+            d.payout,
             note:
-                '${d.soldOrders} order${d.soldOrders == 1 ? '' : 's'} '
-                'delivered or shipped',
+                'What ${channel.label} pays: sales ${rupeesExact(d.sales)} − '
+                '${channel.label} charges ${rupeesExact(d.charges)}',
           ),
           if (d.returnedOrders > 0)
             row(
@@ -690,19 +669,20 @@ class _Statement extends StatelessWidget {
             ),
           total(
             'Gross profit',
-            d.sales - d.productCost,
+            d.payout - d.productCost,
             AppColors.positiveDeep,
           ),
           heading('EXPENSES', Icons.receipt_long_rounded, AppColors.brand),
-          row(
-            '${channel.label} charges',
-            d.charges,
-            minus: true,
-            note: 'Shipping, fees, TCS / TDS, return charges',
-          ),
           row('Ads', d.ads, minus: true, note: 'Charged per day'),
           const SizedBox(height: 6),
           Divider(color: AppColors.border),
+          row(
+            'Total costs',
+            d.productCost + d.ads,
+            minus: true,
+            strong: true,
+            note: 'Product costs + ads',
+          ),
           total(
             gain ? 'Net profit' : 'Net loss',
             d.profit,
@@ -723,7 +703,11 @@ class _ProfitMonths extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = months.fold<double>(
       0,
-      (a, m) => [a, m.sales, m.total].reduce((x, y) => x > y ? x : y),
+      (a, m) => [
+        a,
+        m.sales - m.charges,
+        m.total - m.charges,
+      ].reduce((x, y) => x > y ? x : y),
     );
     Widget bar(double v, Color c) => LayoutBuilder(
       builder: (context, box) => Align(
@@ -767,7 +751,7 @@ class _ProfitMonths extends StatelessWidget {
           Wrap(
             children: [
               legend('Sales', AppColors.positiveDeep),
-              legend('Expenses', AppColors.brandLight),
+              legend('Costs', AppColors.brandLight),
             ],
           ),
           const SizedBox(height: 12),
@@ -790,9 +774,9 @@ class _ProfitMonths extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: [
-                        bar(m.sales, AppColors.positiveDeep),
+                        bar(m.sales - m.charges, AppColors.positiveDeep),
                         const SizedBox(height: 3),
-                        bar(m.total, AppColors.brandLight),
+                        bar(m.total - m.charges, AppColors.brandLight),
                       ],
                     ),
                   ),
@@ -886,9 +870,8 @@ class _ProductProfitRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Sales ${rupeesExact(p.sales)} · Costs '
-                  '${rupeesExact(p.productCost)} · ${channel.label} '
-                  '${rupeesExact(p.charges)}',
+                  'Net sales ${rupeesExact(p.sales - p.charges)} · '
+                  'Costs ${rupeesExact(p.productCost)}',
                   style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 11.5,

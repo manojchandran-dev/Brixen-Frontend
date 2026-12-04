@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../shared/widgets/error_state.dart';
-import '../../../../shared/widgets/skeleton.dart';
+import '../../../reports/presentation/company/company_report_kit.dart';
+import '../../../reports/presentation/company/company_reports_data.dart';
+import '../../../reports/presentation/superadmin/report_kit.dart';
+import '../../../reports/presentation/superadmin/superadmin_reports_data.dart';
 import '../../../permissions/presentation/providers/module_access_provider.dart';
 import '../data/channel_datasource.dart';
 import '../domain/sales_channel.dart';
@@ -39,47 +42,40 @@ class ChannelReportSection extends ConsumerWidget {
   final SalesChannel channel;
   const ChannelReportSection({super.key, required this.channel});
 
+  /// from / to for [period] (empty for all time), as the API takes them.
+  static String query(ReportPeriod period, DateTime now) {
+    final (start, end) = periodBounds(period, now);
+    final day = DateFormat('yyyy-MM-dd');
+    return Uri(
+      queryParameters: {
+        if (start != null) 'from': day.format(start),
+        // [end] is the day after the last one.
+        if (end != null)
+          'to': day.format(DateTime(end.year, end.month, end.day - 1)),
+      },
+    ).query;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (channel.comingSoon) return ChannelComingSoon(channel);
-    final async = ref.watch(meeshoReportProvider);
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(meeshoReportProvider);
-        await ref
-            .read(meeshoReportProvider.future)
-            .then((_) {}, onError: (_) {});
+    // Week · Month · Custom · All, as in the Own Sale report.
+    final period = ref.watch(companyReportPeriodProvider);
+    final key = query(period, DateTime.now());
+    final async = ref.watch(meeshoReportProvider(key));
+    return CompanyReportScreen(
+      loading: async.isLoading && !async.hasValue,
+      error: async.hasValue ? null : async.error,
+      onRetry: () => ref.invalidate(meeshoReportProvider(key)),
+      body: (p) {
+        final r = async.value;
+        if (r == null) return const [];
+        if (r.empty && p.range != ReportRange.all) {
+          return const [ReportEmpty('No Meesho orders in this period')];
+        }
+        // Uploads are in Sales → Meesho, not here.
+        return [MeeshoReportView(report: r)];
       },
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
-        children: [
-          async.when(
-            skipLoadingOnRefresh: true,
-            loading: () => Shimmer(
-              child: Column(
-                children: [
-                  for (final h in const [70.0, 230.0, 180.0, 160.0])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: SkeletonBox(
-                        width: double.infinity,
-                        height: h,
-                        radius: 20,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            error: (e, _) => ErrorCard(
-              error: e,
-              onRetry: () => ref.invalidate(meeshoReportProvider),
-            ),
-            // Uploads are in Sales → Meesho, not here.
-            data: (r) => MeeshoReportView(report: r),
-          ),
-        ],
-      ),
     );
   }
 }

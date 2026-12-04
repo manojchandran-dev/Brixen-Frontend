@@ -19,6 +19,7 @@ final _expenses = {
     'total': 345,
     'sales': 600,
     'payout': 450,
+    'sold_orders': 2,
     'profit': 255,
     'charges_waiting': 0,
     'uncosted_products': 1,
@@ -269,35 +270,42 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // As in Own Sale: net sales, gross profit (sales − product costs),
-    // expenses (Meesho charges + ads), net profit.
-    expect(find.text('Net sales'), findsOneWidget);
-    expect(find.text('Gross profit · 80.0%'), findsOneWidget);
-    expect(find.text('₹480'), findsOneWidget);
-    expect(find.text('₹225'), findsOneWidget);
-    expect(find.text('Net profit · 42.5%'), findsOneWidget);
+    // Four tiles: net sales 450 (what Meesho pays: 600 − its charges 150)
+    // − total costs 195 (products 120 + ads 75) = net profit 255, and the
+    // RTO / returns. Delivered orders, not delivered + shipped.
+    expect(find.text('Net sales · 2 delivered'), findsOneWidget);
+    expect(find.text('₹450'), findsOneWidget);
+    expect(find.text('Total costs'), findsWidgets); // tile + statement
+    expect(find.text('₹195'), findsOneWidget);
+    expect(find.text('Net profit · 56.7%'), findsOneWidget);
     expect(find.text('₹255'), findsOneWidget);
-    expect(find.text('Meesho pays you'), findsOneWidget);
-    // The statement: sales, Meesho's charges, what Meesho pays, costs.
-    expect(find.text('Profit & loss statement'), findsOneWidget);
-    expect(find.text('₹600.00'), findsOneWidget);
+    expect(find.text('RTO / returns'), findsWidgets); // tile + statement
+    expect(find.text('= In hand after ads'), findsNothing);
+    // The statement: sales, product costs, Meesho's charges, ads.
     final list0 = find
         .byWidgetPredicate(
           (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
         )
         .first;
     await tester.scrollUntilVisible(
+      find.text('Profit & loss statement'),
+      200,
+      scrollable: list0,
+    );
+    expect(find.text('₹450.00'), findsWidgets); // net sales
+    await tester.scrollUntilVisible(
       find.text('Gross profit'),
       200,
       scrollable: list0,
     );
-    expect(find.text('₹480.00'), findsOneWidget);
+    expect(find.text('₹330.00'), findsOneWidget); // gross profit
     await tester.scrollUntilVisible(
       find.text('Net profit'),
       200,
       scrollable: list0,
     );
     expect(find.text('− ₹100.00'), findsOneWidget); // T-shirt
+    expect(find.text('− ₹195.00'), findsOneWidget); // Total costs
 
     final list = find
         .byWidgetPredicate(

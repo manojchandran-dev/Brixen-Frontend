@@ -16,6 +16,7 @@ import 'package:brixen/features/sales/presentation/providers/sales_provider.dart
 import 'package:brixen/shared/providers/list_filter_options_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:brixen/shared/widgets/pill_segmented_control.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -262,7 +263,7 @@ Widget _app(String? channel, {MeeshoReport? report, _FakeChannels? channels}) =>
             delete: true,
           ),
         ),
-        meeshoReportProvider.overrideWith((ref) async => report ?? _report),
+        meeshoReportProvider.overrideWith((ref, query) async => report ?? _report),
         channelUploadsProvider.overrideWith(
           (ref, _) async => {
             'orders': LastUpload.fromJson({
@@ -481,7 +482,7 @@ void main() {
         overrides: [
           salesProvider.overrideWith(_Sales.new),
           productsProvider.overrideWith(_Products.new),
-          meeshoReportProvider.overrideWith((ref) async => _report),
+          meeshoReportProvider.overrideWith((ref, query) async => _report),
         ],
         child: const MaterialApp(home: Scaffold(body: SalesChannelReports())),
       ),
@@ -495,11 +496,16 @@ void main() {
     // Numbers only: no "per pack" (products sell at different prices).
     expect(find.textContaining('per pack'), findsNothing);
     expect(find.textContaining('Left per'), findsNothing);
-    // Order money: on its tile and in "Where your money is".
+    // Sales only: order money on its tile and in "Where your money is";
+    // no ads (they are in Reports → Expenses).
+    // Received = what reached the bank (after Meesho took ads); order
+    // money = received + dated + after delivery + kept for ads.
+    expect(find.text('₹3,084.21'), findsNWidgets(2));
     expect(find.text('₹1,183.10'), findsNWidgets(2));
-    expect(find.text('🟰 You get (after ads)'), findsOneWidget);
-    expect(find.text('Where your money is'), findsOneWidget);
     expect(find.text('₹357.05'), findsNWidgets(2));
+    expect(find.text('Kept by Meesho for ads'), findsOneWidget);
+    expect(find.text('Where your money is'), findsOneWidget);
+    expect(find.textContaining('You get'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('−₹58.86').first,
       300,
@@ -521,17 +527,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('7 orders · ₹1,320.48'), findsOneWidget);
     expect(find.text('Received · ads −₹760.93'), findsOneWidget);
-    // Ads cost: the total, its share of the order money, ads by month,
-    // ad orders next to normal orders.
+    // Ad orders next to normal orders; no ads cost card.
     await tester.scrollUntilVisible(
-      find.text('ADS BY MONTH'),
+      find.text('Ad orders'),
       300,
       scrollable: _vertical,
     );
-    expect(find.text('Ads cost'), findsOneWidget);
-    expect(find.text('of order money'), findsOneWidget);
-    expect(find.text('Nov 2026'), findsOneWidget);
-    expect(find.text('Ad orders'), findsOneWidget);
+    expect(find.text('Ad vs normal orders'), findsOneWidget);
+    expect(find.text('Ads cost'), findsNothing);
+    expect(find.text('ADS BY MONTH'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Orders by date'),
       300,
@@ -543,11 +547,16 @@ void main() {
       200,
       scrollable: _vertical,
     );
-    expect(find.text('Week'), findsOneWidget);
+    // Week / Month: the period tabs on top, and the chart's (found first).
+    expect(find.text('Week'), findsNWidgets(2));
     expect(find.text('Delivered 1'), findsOneWidget);
-    await tester.ensureVisible(find.text('Month'));
+    final chartMonth = find.descendant(
+      of: find.byWidgetPredicate((w) => w is PillSegmentedControl<String>),
+      matching: find.text('Month'),
+    );
+    await tester.ensureVisible(chartMonth);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Month'));
+    await tester.tap(chartMonth);
     await tester.pumpAndSettle();
     expect(find.text('Nov 26'), findsOneWidget);
     // Orders by product (SKU), with how they ended.

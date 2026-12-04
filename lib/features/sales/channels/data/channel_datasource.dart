@@ -98,9 +98,16 @@ class ChannelDatasource {
     ),
   );
 
-  Future<MeeshoReport> meeshoReport() => _call(
+  /// The report; [query] is from / to (YYYY-MM-DD) for a period, empty for
+  /// all time.
+  Future<MeeshoReport> meeshoReport([String query = '']) => _call(
     () async => MeeshoReport.fromJson(
-      _data(await _dio.get(ApiEndpoints.salesChannel('meesho', 'report'))),
+      _data(
+        await _dio.get(
+          ApiEndpoints.salesChannel('meesho', 'report'),
+          queryParameters: query.isEmpty ? null : Uri.splitQueryString(query),
+        ),
+      ),
     ),
   );
 }
@@ -134,6 +141,9 @@ final channelOrdersVersionProvider = StateProvider.family<int, String>(
   (ref, channel) => 0,
 );
 
-final meeshoReportProvider = FutureProvider.autoDispose<MeeshoReport>(
-  (ref) => ref.read(channelDatasourceProvider).meeshoReport(),
-);
+/// The Meesho report for a period: keyed by its query (from / to), '' for
+/// all time.
+final meeshoReportProvider = FutureProvider.autoDispose
+    .family<MeeshoReport, String>(
+      (ref, query) => ref.read(channelDatasourceProvider).meeshoReport(query),
+    );

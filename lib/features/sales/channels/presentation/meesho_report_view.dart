@@ -20,10 +20,8 @@ class MeeshoReportView extends StatelessWidget {
     final r = report;
     if (r.empty) return _Empty(onUpload: onUpload);
     const gap = SizedBox(height: 14);
-    // Order money − ads = what you get; split into received, dated
-    // (coming soon) and not dated yet (after delivery), so it adds up.
-    final youGet = r.received + r.comingSoon + r.afterDelivery;
-    final pct = youGet > 0 ? ' · ${(r.received / youGet * 100).round()}%' : '';
+    // Order money = received in bank + payment dated + after delivery +
+    // what Meesho kept for ads (it takes ads out of its payments).
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -33,76 +31,59 @@ class MeeshoReportView extends StatelessWidget {
             '💰 Order money',
             rupeesPaise(r.orderMoney),
             AppColors.brand,
-            allTime: true,
-          ),
-          ReportStat(
-            Icons.campaign_rounded,
-            '📢 Ads cut',
-            '− ${rupeesPaise(r.adsCut)}',
-            AppColors.dangerFill,
-            allTime: true,
-          ),
-          ReportStat(
-            Icons.savings_rounded,
-            '🟰 You get (after ads)',
-            rupeesPaise(youGet),
-            AppColors.brandDeep,
-            allTime: true,
           ),
           ReportStat(
             Icons.account_balance_rounded,
-            '✅ Received in bank$pct',
+            '✅ Received in bank',
             rupeesPaise(r.received),
             AppColors.positiveDeep,
-            allTime: true,
           ),
           ReportStat(
             Icons.schedule_rounded,
-            '⏳ Payment dated, not sent',
+            '⏳ Payment dated',
             rupeesPaise(r.comingSoon),
-            AppColors.brand,
-            allTime: true,
+            AppColors.brandDeep,
           ),
           ReportStat(
             Icons.local_shipping_rounded,
             '🚚 After delivery',
             rupeesPaise(r.afterDelivery),
             AppColors.accentTeal,
-            allTime: true,
           ),
           ReportStat(
             Icons.inventory_2_rounded,
-            '📦 Orders · ${r.delivered} delivered',
+            '📦 Orders',
             '${r.orders}',
             AppColors.brandDeep,
-            allTime: true,
+          ),
+          ReportStat(
+            Icons.check_circle_rounded,
+            '🎉 Delivered',
+            '${r.delivered}',
+            AppColors.positiveDeep,
           ),
         ]),
         gap,
-        _MoneyFlow(r, youGet: youGet),
+        _MoneyFlow(r),
         gap,
         ReportCard(
           title: 'Bank payments',
           caption: 'Order money less ads, per payment date',
-          allTime: true,
           child: r.bank.isEmpty
               ? const ReportEmpty('Upload a payment file to see payments')
               : _BankPayments(r.bank),
         ),
         gap,
-        _AdsCard(r),
-        gap,
+        if (r.adVsNormal.length == 2) ...[_AdVsNormal(r), gap],
         ReportCard(
           title: 'Order status',
           caption: '${r.orders} orders',
-          allTime: true,
           child: _StatusBars(r.statusCounts),
         ),
         gap,
         ReportCard(
           title: 'Orders by date',
           caption: 'Orders over time, by status',
-          allTime: true,
           child: _OrdersChart(r.ordersByDate),
         ),
         if (r.products.isNotEmpty) ...[gap, _ProductsCard(r.products)],
@@ -197,7 +178,6 @@ class _GstCard extends StatelessWidget {
     return ReportCard(
       title: 'GST',
       caption: 'From the GST report files',
-      allTime: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -987,7 +967,6 @@ class _ProductsCard extends StatelessWidget {
     return ReportCard(
       title: 'Products',
       caption: '$n product${n == 1 ? '' : 's'} · orders by product',
-      allTime: true,
       child: Column(
         children: [
           for (final (i, p) in products.indexed) ...[
@@ -1163,68 +1142,29 @@ class _MiniMoney extends StatelessWidget {
   );
 }
 
-/// Ads cost: the total and its share of the order money (as a bar), ads cut
-/// by month, and ad orders next to normal orders. No per-piece figure: the
-/// products sell at different prices.
-/// Where Meesho's money is: order money − ads = you get, and how much of
-/// that is in the bank, dated for payment, or waiting for delivery.
+/// Where the order money is: in the bank, dated, after delivery, and what
+/// Meesho kept for ads; together they make the order money.
 class _MoneyFlow extends StatelessWidget {
   final MeeshoReport r;
-  final double youGet;
-  const _MoneyFlow(this.r, {required this.youGet});
+  const _MoneyFlow(this.r);
 
   @override
   Widget build(BuildContext context) {
-    Widget line(String label, String value, Color color, {bool bold = false}) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: bold ? AppColors.ink : AppColors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-                  ),
-                ),
-              ),
-              Text(
-                value,
-                style: TextStyle(
-                  color: color,
-                  fontSize: bold ? 15 : 13.5,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-        );
+    final total = r.orderMoney;
     final parts = [
       ('Received in bank', r.received, AppColors.positiveDeep),
-      ('Payment dated, not sent', r.comingSoon, AppColors.brand),
-      ('After delivery', r.afterDelivery, AppColors.accentTeal),
+      ('Payment dated, not sent yet', r.comingSoon, AppColors.brand),
+      ('After delivery (no date yet)', r.afterDelivery, AppColors.accentTeal),
+      ('Kept by Meesho for ads', r.adsCut, AppColors.brandBlack),
     ];
     final positive = parts.where((p) => p.$2 > 0).toList();
     return ReportCard(
       title: 'Where your money is',
-      caption: 'Order money less ads, and how much has reached the bank',
-      allTime: true,
+      caption: 'Your order money, and how much reached your bank',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line('Order money', rupeesPaise(r.orderMoney), AppColors.ink),
-          line('Ads cut', '− ${rupeesPaise(r.adsCut)}', AppColors.dangerFill),
-          Divider(height: 12, color: Theme.of(context).dividerColor),
-          line(
-            'You get',
-            rupeesPaise(youGet),
-            AppColors.brandDeep,
-            bold: true,
-          ),
           if (positive.isNotEmpty) ...[
-            const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: SizedBox(
@@ -1244,7 +1184,7 @@ class _MoneyFlow extends StatelessWidget {
           ],
           for (final p in parts)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
+              padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(
                 children: [
                   Container(
@@ -1268,12 +1208,9 @@ class _MoneyFlow extends StatelessWidget {
                   SizedBox(
                     width: 44,
                     child: Text(
-                      youGet > 0 ? '${(p.$2 / youGet * 100).round()}%' : '—',
+                      total > 0 ? '${(p.$2 / total * 100).round()}%' : '—',
                       textAlign: TextAlign.right,
-                      style: TextStyle(
-                        color: AppColors.textHint,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: AppColors.textHint, fontSize: 12),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1288,241 +1225,88 @@ class _MoneyFlow extends StatelessWidget {
                 ],
               ),
             ),
+          Divider(height: 14, color: Theme.of(context).dividerColor),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Order money',
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                rupeesPaise(total),
+                style: TextStyle(
+                  color: AppColors.brandDeep,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-class _AdsCard extends StatelessWidget {
+/// Ad orders next to normal orders: how many, delivered, order money.
+class _AdVsNormal extends StatelessWidget {
   final MeeshoReport r;
-  const _AdsCard(this.r);
-
-  static final _monthFmt = DateFormat('MMM yyyy');
+  const _AdVsNormal(this.r);
 
   @override
-  Widget build(BuildContext context) {
-    final share = r.orderMoney > 0
-        ? (r.adsCut / r.orderMoney).clamp(0.0, 1.0)
-        : 0.0;
-    // Ads cut per month (from the payment dates), newest first.
-    final byMonth = <String, double>{};
-    for (final d in r.bank) {
-      if (d.adsCut <= 0) continue;
-      final m = d.date.substring(0, 7);
-      byMonth[m] = (byMonth[m] ?? 0) + d.adsCut;
-    }
-    final months = byMonth.keys.toList()..sort((a, b) => b.compareTo(a));
-    final top = byMonth.values.fold<double>(0, (a, b) => b > a ? b : a);
-    return ReportCard(
-      title: 'Ads cost',
-      caption: 'What Meesho cut for ads',
-      allTime: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Total ads',
-                      style: TextStyle(
-                        color: AppColors.textHint,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                    Text(
-                      rupeesPaise(r.adsCut),
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
+  Widget build(BuildContext context) => ReportCard(
+    title: 'Ad vs normal orders',
+    caption: 'Orders that came from ads and the rest',
+    child: Row(
+      children: [
+        for (final (i, t) in r.adVsNormal.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(12),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${(share * 100).round()}%',
+                    t.type,
                     style: TextStyle(
-                      color: AppColors.brandDeep,
-                      fontSize: 22,
+                      color: i == 0
+                          ? AppColors.brandDeep
+                          : AppColors.positiveDeep,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    '${t.orders}',
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 18,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   Text(
-                    'of order money',
-                    style: TextStyle(color: AppColors.textHint, fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Order money: the ads part, then what's left.
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: SizedBox(
-              height: 12,
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: (share * 1000).round(),
-                    child: Container(color: AppColors.brandDeep),
-                  ),
-                  Expanded(
-                    flex: ((1 - share) * 1000).round(),
-                    child: Container(color: AppColors.positive),
+                    '${t.delivered} delivered · ${rupeesPaise(t.meeshoPays)}',
+                    style: TextStyle(color: AppColors.textHint, fontSize: 10.5),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Ads ${rupeesPaise(r.adsCut)}',
-                  style: TextStyle(
-                    color: AppColors.brandDeep,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(
-                'Left ${rupeesPaise(r.orderMoney - r.adsCut)}',
-                style: TextStyle(
-                  color: AppColors.positiveDeep,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          if (months.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'ADS BY MONTH',
-              style: TextStyle(
-                color: AppColors.textHint,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.6,
-              ),
-            ),
-            const SizedBox(height: 6),
-            for (final m in months)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 70,
-                      child: Text(
-                        _monthFmt.format(DateTime.parse('$m-01')),
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, c) => Align(
-                          alignment: Alignment.centerLeft,
-                          child: Container(
-                            width: top == 0
-                                ? 0
-                                : c.maxWidth * byMonth[m]! / top,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: AppColors.brand,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 72,
-                      child: Text(
-                        rupeesPaise(byMonth[m]!),
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          if (r.adVsNormal.length == 2) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                for (final (i, t) in r.adVsNormal.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t.type,
-                            style: TextStyle(
-                              color: i == 0
-                                  ? AppColors.brandDeep
-                                  : AppColors.positiveDeep,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            '${t.orders}',
-                            style: TextStyle(
-                              color: AppColors.ink,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          Text(
-                            '${t.delivered} delivered · '
-                            '${rupeesPaise(t.meeshoPays)}',
-                            style: TextStyle(
-                              color: AppColors.textHint,
-                              fontSize: 10.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
         ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }
 
 /// Which sizes sell most: the best seller on top, then one bar per size
@@ -1540,7 +1324,6 @@ class _SizesCard extends StatelessWidget {
     return ReportCard(
       title: 'Sizes',
       caption: 'Which sizes sell most',
-      allTime: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1747,7 +1530,6 @@ class _RtoCard extends StatelessWidget {
     return ReportCard(
       title: 'RTO loss',
       caption: 'Orders returned to you',
-      allTime: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
