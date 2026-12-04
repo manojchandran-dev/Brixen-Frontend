@@ -484,6 +484,15 @@ void main() {
       scrollable: _vertical,
     );
     expect(find.textContaining('taken from your next payment'), findsOneWidget);
+    // Bank payments by month: December (newest, upcoming) open, November
+    // closed until tapped.
+    expect(find.text('7 orders · ₹1,320.48'), findsNothing);
+    await tester.ensureVisible(find.text('November 2026'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('November 2026'));
+    await tester.pumpAndSettle();
+    expect(find.text('7 orders · ₹1,320.48'), findsOneWidget);
+    expect(find.text('Received · ads −₹760.93'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Orders by date'),
       300,

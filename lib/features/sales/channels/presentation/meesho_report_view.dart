@@ -77,17 +77,7 @@ class MeeshoReportView extends StatelessWidget {
           allTime: true,
           child: r.bank.isEmpty
               ? const ReportEmpty('Upload a payment file to see payments')
-              : Column(
-                  children: [
-                    for (final d in r.bank) _BankDayTile(d),
-                    if (r.bank.any((d) => d.youGet < 0)) ...[
-                      const SizedBox(height: 4),
-                      const ReportNote(
-                        'A negative day is taken from your next payment.',
-                      ),
-                    ],
-                  ],
-                ),
+              : _BankPayments(r.bank),
         ),
         gap,
         ReportCard(
@@ -356,75 +346,268 @@ class _SummaryLine extends StatelessWidget {
   );
 }
 
-/// One payment date: received/upcoming, what you get, and how it's made up.
-class _BankDayTile extends StatelessWidget {
+/// Bank payments, short: received / upcoming totals on top, then one section
+/// per month (newest first) that opens and closes; the newest month and any
+/// month with upcoming money start open. Each payment is one compact row.
+class _BankPayments extends StatefulWidget {
+  final List<BankDay> days;
+  const _BankPayments(this.days);
+
+  @override
+  State<_BankPayments> createState() => _BankPaymentsState();
+}
+
+class _BankPaymentsState extends State<_BankPayments> {
+  static final _monthFmt = DateFormat('MMMM yyyy');
+  late final Set<String> _open;
+
+  /// Month (YYYY-MM) → its days, newest month and day first.
+  late final List<(String, List<BankDay>)> _months;
+
+  @override
+  void initState() {
+    super.initState();
+    final byMonth = <String, List<BankDay>>{};
+    for (final d in widget.days) {
+      byMonth.putIfAbsent(d.date.substring(0, 7), () => []).add(d);
+    }
+    _months = [
+      for (final e in byMonth.entries)
+        (e.key, [...e.value]..sort((a, b) => b.date.compareTo(a.date))),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    _open = {
+      if (_months.isNotEmpty) _months.first.$1,
+      for (final m in _months)
+        if (m.$2.any((d) => !d.received)) m.$1,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    double total(bool received) => widget.days
+        .where((d) => d.received == received)
+        .fold(0.0, (a, d) => a + d.youGet);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            _BankTotal('✅ Received', total(true), AppColors.positiveDeep),
+            const SizedBox(width: 8),
+            _BankTotal('⏳ Upcoming', total(false), AppColors.brand),
+          ],
+        ),
+        const SizedBox(height: 10),
+        for (final (month, days) in _months)
+          _monthSection(month, days, _open.contains(month)),
+        if (widget.days.any((d) => d.youGet < 0))
+          const ReportNote('A negative day is taken from your next payment.'),
+      ],
+    );
+  }
+
+  Widget _monthSection(String month, List<BankDay> days, bool open) {
+    final sum = days.fold<double>(0, (a, d) => a + d.youGet);
+    final upcoming = days.any((d) => !d.received);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () =>
+                setState(() => open ? _open.remove(month) : _open.add(month)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _monthFmt.format(DateTime.parse('$month-01')),
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          '${days.length} payment${days.length == 1 ? '' : 's'}'
+                          '${upcoming ? ' · some upcoming' : ''}',
+                          style: TextStyle(
+                            color: upcoming
+                                ? AppColors.brand
+                                : AppColors.textHint,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    rupeesPaise(sum),
+                    style: TextStyle(
+                      color: sum < 0 ? AppColors.dangerFill : AppColors.ink,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Icon(
+                    open
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: AppColors.textHint,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (open) ...[
+            Divider(height: 1, color: AppColors.border),
+            for (final (i, d) in days.indexed) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  indent: 12,
+                  endIndent: 12,
+                  color: AppColors.border.withValues(alpha: 0.6),
+                ),
+              _BankRow(d),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BankTotal extends StatelessWidget {
+  final String label;
+  final double value;
+  final Color color;
+  const _BankTotal(this.label, this.value, this.color);
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Text(
+            rupeesPaise(value),
+            style: TextStyle(
+              color: AppColors.ink,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// One payment date in one line: the day, its orders and ads, what you get
+/// and a received / upcoming mark.
+class _BankRow extends StatelessWidget {
   final BankDay d;
-  const _BankDayTile(this.d);
+  const _BankRow(this.d);
 
   @override
   Widget build(BuildContext context) {
     final color = d.received ? AppColors.positiveDeep : AppColors.brand;
-    final negative = d.youGet < 0;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(16),
-        border: Border(left: BorderSide(color: color, width: 4)),
-      ),
+    final day = DateTime.parse(d.date);
+    final ads = d.adsCut > 0 ? ' · ads −${rupeesPaise(d.adsCut)}' : '';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Row(
         children: [
-          Expanded(
+          // The day as a small calendar tile.
+          Container(
+            width: 38,
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(9),
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Wraps on a narrow phone instead of overflowing.
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      meeshoDate(d.date),
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    meeshoPill(d.received ? '✅ Received' : '⏳ Upcoming', color),
-                  ],
-                ),
-                const SizedBox(height: 5),
                 Text(
-                  '${d.orders} order${d.orders == 1 ? '' : 's'} '
-                  '${rupeesPaise(d.orderMoney)} − ads ${rupeesPaise(d.adsCut)}',
+                  '${day.day}',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
+                    color: color,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  DateFormat('MMM').format(day),
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'You get',
-                style: TextStyle(color: AppColors.textHint, fontSize: 10.5),
-              ),
-              Text(
-                rupeesPaise(d.youGet),
-                style: TextStyle(
-                  color: negative ? AppColors.dangerFill : AppColors.ink,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  d.orders == 0
+                      ? 'Ads only'
+                      : '${d.orders} order${d.orders == 1 ? '' : 's'} · '
+                            '${rupeesPaise(d.orderMoney)}',
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
+                Text(
+                  '${d.received ? 'Received' : 'Upcoming'}$ads',
+                  style: TextStyle(color: AppColors.textHint, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            rupeesPaise(d.youGet),
+            style: TextStyle(
+              color: d.youGet < 0 ? AppColors.dangerFill : AppColors.ink,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Icon(
+            d.received ? Icons.check_circle_rounded : Icons.schedule_rounded,
+            size: 16,
+            color: color,
           ),
         ],
       ),
