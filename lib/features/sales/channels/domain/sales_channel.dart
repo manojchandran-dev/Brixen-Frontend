@@ -63,13 +63,13 @@ class SalesChannel {
       ChannelUpload(
         kind: 'paid',
         title: 'Payments — Paid',
-        howTo: 'Payments → Previous payments (.zip or .xlsx)',
+        howTo: 'Payments → Previous payments (.xlsx)',
         icon: Icons.account_balance_rounded,
       ),
       ChannelUpload(
         kind: 'upcoming',
         title: 'Payments — Upcoming',
-        howTo: 'Payments → Outstanding payments (.zip or .xlsx)',
+        howTo: 'Payments → Outstanding payments (.xlsx)',
         icon: Icons.schedule_rounded,
       ),
       ChannelUpload(
@@ -81,7 +81,7 @@ class SalesChannel {
       ChannelUpload(
         kind: 'gst',
         title: 'GST report',
-        howTo: 'GST → GST report (.zip, .xlsx or .csv)',
+        howTo: 'GST → GST report (.xlsx or .csv)',
         icon: Icons.receipt_rounded,
       ),
     ],

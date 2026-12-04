@@ -128,7 +128,7 @@ Future<void> showChannelUploadSheet(
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    ".csv, .xlsx or Meesho's .zip — no need to unzip",
+                    'Excel files only: .xlsx or .csv (no .zip — unzip it first)',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.textHint, fontSize: 11.5),
                   ),
@@ -546,7 +546,7 @@ Future<void> runChannelUpload(
 ) async {
   final picked = await FilePicker.pickFiles(
     type: FileType.custom,
-    allowedExtensions: const ['csv', 'xlsx', 'zip'],
+    allowedExtensions: const ['xlsx', 'csv'],
   );
   if (picked.isEmpty || !context.mounted) return;
   final ds = ref.read(channelDatasourceProvider);

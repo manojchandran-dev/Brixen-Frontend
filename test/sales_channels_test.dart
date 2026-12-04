@@ -483,10 +483,9 @@ void main() {
     }
     await tester.tap(find.text('Meesho'));
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Ads took 34% of your order money'),
-      findsOneWidget,
-    );
+    // Numbers only: no "per pack" (products sell at different prices).
+    expect(find.textContaining('per pack'), findsNothing);
+    expect(find.textContaining('Left per'), findsNothing);
     expect(find.text('₹1,183.10'), findsOneWidget);
     expect(find.text('₹357.05'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -504,19 +503,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('7 orders · ₹1,320.48'), findsOneWidget);
     expect(find.text('Received · ads −₹760.93'), findsOneWidget);
+    // Ads cost: the total, its share of the order money, ads by month,
+    // ad orders next to normal orders.
+    await tester.scrollUntilVisible(
+      find.text('ADS BY MONTH'),
+      300,
+      scrollable: _vertical,
+    );
+    expect(find.text('Ads cost'), findsOneWidget);
+    expect(find.text('of order money'), findsOneWidget);
+    expect(find.text('Nov 2026'), findsOneWidget);
+    expect(find.text('Ad orders'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Orders by date'),
       300,
       scrollable: _vertical,
     );
+    // The chart: Day / Week / Month, the busiest period, counts by status.
+    await tester.scrollUntilVisible(
+      find.textContaining('Busiest:'),
+      200,
+      scrollable: _vertical,
+    );
+    expect(find.text('Week'), findsOneWidget);
+    expect(find.text('Delivered 1'), findsOneWidget);
+    await tester.ensureVisible(find.text('Month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nov 26'), findsOneWidget);
     // Orders by product (SKU), with how they ended.
     await tester.scrollUntilVisible(
       find.text('SKU Dzx7ygjw · 9 ad orders'),
       300,
       scrollable: _vertical,
     );
-    expect(find.text('Returned 1'), findsOneWidget);
-    expect(find.text('Delivered 8'), findsOneWidget);
+    expect(find.text('1 Returned'), findsOneWidget);
+    expect(find.text('8 Delivered'), findsOneWidget);
+    expect(find.text('Top size'), findsNothing); // no sizes in the fixture
+    // Charts and numbers only: no order cards in the report.
+    expect(find.byType(MeeshoOrderTile), findsNothing);
     // GST from the GST report, by rate and state.
     await tester.scrollUntilVisible(
       find.text('Net GST'),

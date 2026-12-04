@@ -27,10 +27,9 @@ class ChannelDatasource {
     }
   }
 
-  /// Uploads several files at once (.csv, .xlsx or .zip); the server finds
+  /// Uploads several files at once (.xlsx or .csv); the server finds
   /// each one's kind. With [preview] it only reads them (counts, bad rows,
-  /// already saved); without, it saves. One result per file (a .zip's files
-  /// each count).
+  /// already saved); without, it saves. One result per file.
   Future<List<ChannelFileResult>> uploadFiles(
     String channel,
     List<({String name, Uint8List bytes})> files, {
