@@ -211,6 +211,11 @@ class AppDrawer extends ConsumerWidget {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: _SalesSection(module: m),
                         )
+                      else if (_isExpenses(m))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _SalesSection.expenses(module: m),
+                        )
                       else if (m.children.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
@@ -685,27 +690,59 @@ class _SubRowTile extends StatelessWidget {
 bool _isSales(NavModule m) =>
     m.name.toLowerCase().replaceAll(RegExp(r'\s+'), '') == 'sales';
 
-/// The channel the open page shows, or null when Sales isn't open.
-SalesChannel? _openChannel(BuildContext context) {
+bool _isExpenses(NavModule m) => const {
+  'expenses',
+  'expenses&purchases',
+}.contains(m.name.toLowerCase().replaceAll(RegExp(r'\s+'), ''));
+
+/// The channel the open page shows, or null when [route] isn't open.
+SalesChannel? _openChannel(BuildContext context, String route) {
   final uri = GoRouter.maybeOf(
     context,
   )?.routerDelegate.currentConfiguration.uri;
-  if (uri == null || uri.path != AppRouter.sales) return null;
+  if (uri == null || uri.path != route) return null;
   return SalesChannel.byId(uri.queryParameters['channel']);
 }
 
-/// Sales with its sub-modules: Own Sale, Meesho, Flipkart, Amazon. Tapping
-/// Sales opens or closes the list; it starts open while a Sales page is.
+/// A module split by sales channel: Sales (Own Sale, Meesho, Flipkart,
+/// Amazon) or Expenses (Own — expenses and purchases —, then each
+/// channel's expenses). Tapping it opens or closes the list; it starts open
+/// while one of its pages is.
 class _SalesSection extends StatefulWidget {
   final NavModule module;
-  const _SalesSection({required this.module});
+  final String route;
+
+  /// The first row (the module's own page), and each channel's line.
+  final SalesChannel own;
+  final Map<String, String> descriptions;
+  const _SalesSection({required this.module})
+    : route = AppRouter.sales,
+      own = SalesChannel.own,
+      descriptions = const {};
+
+  /// Expenses: Own is the existing Expenses (& Purchases) page.
+  _SalesSection.expenses({required this.module})
+    : route = AppRouter.expenses,
+      own = SalesChannel(
+        id: 'own',
+        label: 'Own',
+        description: module.name.contains('Purchases')
+            ? 'Expenses and purchases'
+            : 'Your spending',
+        icon: Icons.account_balance_wallet_rounded,
+      ),
+      descriptions = const {
+        'meesho': 'Costs per order, from uploads',
+        'flipkart': 'Product costs · orders soon',
+        'amazon': 'Product costs · orders soon',
+      };
 
   @override
   State<_SalesSection> createState() => _SalesSectionState();
 }
 
 class _SalesSectionState extends State<_SalesSection> {
-  late bool _open = _openChannel(context) != null;
+  late bool _open = _openChannel(context, widget.route) != null;
 
   static Color _colorOf(SalesChannel c, Color own) => switch (c.id) {
     'meesho' => AppColors.accentViolet,
@@ -717,14 +754,18 @@ class _SalesSectionState extends State<_SalesSection> {
   @override
   Widget build(BuildContext context) {
     final visual = moduleVisualFor(widget.module.name);
-    final current = _openChannel(context);
+    final current = _openChannel(context, widget.route);
+    final channels = [
+      widget.own,
+      ...SalesChannel.all.where((c) => c.id != SalesChannel.own.id),
+    ];
     return Column(
       children: [
         _DrawerTile(
           module: NavModule(
             id: widget.module.id,
             name: widget.module.name,
-            description: 'Own Sale, Meesho, Flipkart, Amazon',
+            description: [for (final c in channels) c.label].join(', '),
           ),
           onTap: () => setState(() => _open = !_open),
           trailing: AnimatedRotation(
@@ -747,19 +788,20 @@ class _SalesSectionState extends State<_SalesSection> {
                   padding: const EdgeInsets.only(top: 10),
                   child: Column(
                     children: [
-                      for (final c in SalesChannel.all)
+                      for (final c in channels)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 9),
                           child: _SubRowTile(
                             name: c.label,
-                            description: c.description,
+                            description:
+                                widget.descriptions[c.id] ?? c.description,
                             icon: c.icon,
                             color: _colorOf(c, visual.color),
-                            selected: c == current,
+                            selected: c.id == current?.id,
                             go: (context) => context.go(
                               Uri(
-                                path: AppRouter.sales,
-                                queryParameters: c == SalesChannel.own
+                                path: widget.route,
+                                queryParameters: c.id == SalesChannel.own.id
                                     ? null
                                     : {'channel': c.id},
                               ).toString(),

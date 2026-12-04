@@ -149,6 +149,9 @@ class ApiEndpoints {
   // Online sales channels (Meesho...): uploads and report.
   static String salesChannel(String channel, String path) =>
       '/api/v1/sales/channels/$channel/$path';
+  // Expenses per sales channel: product costs and per-order expenses.
+  static String expenseChannel(String channel, String path) =>
+      '/api/v1/expenses/channels/$channel/$path';
   static String productById(String id) => '/api/v1/products/$id';
   static String productStep2(String id) => '/api/v1/products/$id/step2';
   static String productStep3(String id) => '/api/v1/products/$id/step3';

@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show PopScope, SizedBox;
+import 'package:flutter/widgets.dart' show PopScope, SizedBox, ValueKey;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../shared/widgets/module_guard.dart';
@@ -20,6 +20,8 @@ import '../../features/companies/domain/entities/company.dart';
 import '../../features/companies/presentation/pages/companies_page.dart';
 import '../../features/companies/presentation/pages/create_company_page.dart';
 import '../../features/sales/presentation/pages/sales_page.dart';
+import '../../features/sales/channels/domain/sales_channel.dart';
+import '../../features/expenses/channels/presentation/channel_expenses_page.dart';
 import '../../features/sales/presentation/pages/create_sale_page.dart';
 import '../../features/sales/domain/entities/sale.dart';
 import '../../features/customers/presentation/pages/customers_page.dart';
@@ -290,11 +292,18 @@ class AppRouter {
           ),
           GoRoute(
             path: _sub(expenses, dashboard),
-            pageBuilder: _guardStill(
-              'Expenses',
-              (context, state) =>
-                  ExpensesPage(fromMasters: state.extra == 'masters'),
-            ),
+            pageBuilder: _guardStill('Expenses', (context, state) {
+              // Expenses → Meesho / Flipkart / Amazon: ?channel=.
+              final channel = SalesChannel.byId(
+                state.uri.queryParameters['channel'],
+              );
+              return channel == SalesChannel.own
+                  ? ExpensesPage(fromMasters: state.extra == 'masters')
+                  : ChannelExpensesPage(
+                      key: ValueKey(channel.id),
+                      channel: channel,
+                    );
+            }),
             routes: [
               GoRoute(
                 path: _sub(createExpense, expenses),
