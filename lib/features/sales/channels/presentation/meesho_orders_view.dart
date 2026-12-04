@@ -632,6 +632,7 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
 
   void _openFilter() {
     final last = _last;
+    final products = last?.products ?? const <ProductOption>[];
     showChipFilterSheet(
       context,
       title: 'Filter orders',
@@ -639,13 +640,10 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
         FilterSection(
           key: 'product',
           title: 'Product',
+          // The whole name, one row each.
+          asList: true,
           options: [
-            for (final p in last?.products ?? const <ProductOption>[])
-              (
-                p.key,
-                '${p.name.length > 32 ? '${p.name.substring(0, 30)}…' : p.name}'
-                    ' · ${p.orders}',
-              ),
+            for (final p in products) (p.key, _productLabel(p, products)),
           ],
         ),
         FilterSection(
@@ -733,7 +731,7 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
           onFilter: _openFilter,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         ),
-        // One chip per product (with its orders): tap to see only its orders.
+        // One chip per product: tap to see only its orders.
         if ((last?.products.length ?? 0) > 1)
           _ProductChips(
             products: last!.products,
@@ -818,7 +816,14 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
   }
 }
 
-/// "All products" then one chip per product with its orders, in a row that
+/// A product's full name; with its SKU when another product has the same
+/// name (Meesho lets two SKUs share one).
+String _productLabel(ProductOption p, List<ProductOption> all) =>
+    all.where((o) => o.name == p.name).length > 1
+    ? '${p.name} (SKU ${p.key})'
+    : p.name;
+
+/// "All products" then one chip per product (its whole name), in a row that
 /// scrolls sideways; the selected one is filled. [onChanged] gets the
 /// product's key, or null for all.
 class _ProductChips extends StatelessWidget {
@@ -831,13 +836,9 @@ class _ProductChips extends StatelessWidget {
     required this.onChanged,
   });
 
-  static String _short(String name) =>
-      name.length > 26 ? '${name.substring(0, 24).trimRight()}…' : name;
-
   @override
   Widget build(BuildContext context) {
-    final total = products.fold<int>(0, (a, p) => a + p.orders);
-    Widget chip(String? key, String label, int count) {
+    Widget chip(String? key, String label) {
       final on = selected == key;
       return Padding(
         padding: const EdgeInsets.only(right: 6),
@@ -872,27 +873,6 @@ class _ProductChips extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(width: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: on
-                          ? Colors.white.withValues(alpha: 0.22)
-                          : AppColors.brand.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$count',
-                      style: TextStyle(
-                        color: on ? Colors.white : AppColors.brandDeep,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -907,8 +887,8 @@ class _ProductChips extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 2, 10, 6),
         children: [
-          chip(null, 'All products · ${products.length}', total),
-          for (final p in products) chip(p.key, _short(p.name), p.orders),
+          chip(null, 'All products'),
+          for (final p in products) chip(p.key, _productLabel(p, products)),
         ],
       ),
     );

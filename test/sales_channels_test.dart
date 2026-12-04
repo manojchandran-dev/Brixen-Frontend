@@ -372,6 +372,16 @@ void main() {
       await tester.tap(find.byIcon(Icons.filter_list_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Filter orders'), findsOneWidget);
+      // Products as rows with the whole name, no counts.
+      expect(find.text('PRODUCT'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Kids Unisex Printed Daily Wear Shorts'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('…'), findsNothing);
       expect(find.text('ORDER STATUS'), findsOneWidget);
       expect(find.text('Delivered'), findsWidgets);
       expect(find.text('Ad orders'), findsOneWidget);
@@ -625,7 +635,7 @@ void main() {
     final channels = _FakeChannels(_orderRows);
     await tester.pumpWidget(_app('meesho', channels: channels));
     await tester.pumpAndSettle();
-    expect(find.text('All products · 2'), findsOneWidget);
+    expect(find.text('All products'), findsOneWidget);
     // The chip row scrolls sideways (the test font makes chips wide).
     final row = find.byWidgetPredicate(
       (w) => w is ListView && w.scrollDirection == Axis.horizontal,

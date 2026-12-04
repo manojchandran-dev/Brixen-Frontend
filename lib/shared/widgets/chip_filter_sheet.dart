@@ -125,17 +125,23 @@ class FilterSection {
   /// A date section ([FilterSection.dates]): the presets plus a custom
   /// range picker; its value is a [DateFilter].
   final bool isDate;
+
+  /// Options as full-width rows with the whole label (it wraps), for long
+  /// labels such as product names; chips otherwise.
+  final bool asList;
   const FilterSection({
     required this.key,
     required this.title,
     required this.options,
+    this.asList = false,
   }) : isDate = false;
 
   /// Date-wise: Today, Last 7 days, Last 30 days, This month, or a custom
   /// range.
   const FilterSection.dates({required this.key, this.title = 'Date'})
     : options = const [],
-      isDate = true;
+      isDate = true,
+      asList = false;
 }
 
 /// Bottom panel of chip filters: one row of chips per [FilterSection],
@@ -205,72 +211,81 @@ void showChipFilterSheet(
                             ),
                           ),
                         ),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _ChipPill(
-                              label: 'All',
-                              selected: draft[section.key] == null,
-                              onTap: () =>
-                                  setSheet(() => draft[section.key] = null),
-                            ),
-                            if (section.isDate) ...[
-                              for (final p in DateFilter.presets())
+                        if (section.asList)
+                          _OptionList(
+                            options: section.options,
+                            value: draft[section.key],
+                            onChanged: (v) =>
+                                setSheet(() => draft[section.key] = v),
+                          )
+                        else
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _ChipPill(
+                                label: 'All',
+                                selected: draft[section.key] == null,
+                                onTap: () =>
+                                    setSheet(() => draft[section.key] = null),
+                              ),
+                              if (section.isDate) ...[
+                                for (final p in DateFilter.presets())
+                                  _ChipPill(
+                                    label: p.label,
+                                    selected: draft[section.key] == p,
+                                    onTap: () => setSheet(
+                                      () => draft[section.key] =
+                                          draft[section.key] == p ? null : p,
+                                    ),
+                                  ),
                                 _ChipPill(
-                                  label: p.label,
-                                  selected: draft[section.key] == p,
+                                  label: switch (draft[section.key]) {
+                                    final DateFilter d when d.isCustom =>
+                                      d.label,
+                                    _ => 'Custom dates…',
+                                  },
+                                  icon: Icons.date_range_rounded,
+                                  selected: switch (draft[section.key]) {
+                                    final DateFilter d => d.isCustom,
+                                    _ => false,
+                                  },
+                                  onTap: () async {
+                                    final now = DateTime.now();
+                                    final current = draft[section.key];
+                                    final picked = await showDateRangePicker(
+                                      context: sheetCtx,
+                                      firstDate: DateTime(2000),
+                                      lastDate: DateTime(now.year + 1, 12, 31),
+                                      initialDateRange: current is DateFilter
+                                          ? DateTimeRange(
+                                              start: current.from,
+                                              end: current.to,
+                                            )
+                                          : null,
+                                    );
+                                    if (picked != null) {
+                                      setSheet(
+                                        () => draft[section.key] =
+                                            DateFilter.custom(picked),
+                                      );
+                                    }
+                                  },
+                                ),
+                              ],
+                              for (final (value, label) in section.options)
+                                _ChipPill(
+                                  label: label,
+                                  selected: draft[section.key] == value,
                                   onTap: () => setSheet(
                                     () => draft[section.key] =
-                                        draft[section.key] == p ? null : p,
+                                        draft[section.key] == value
+                                        ? null
+                                        : value,
                                   ),
                                 ),
-                              _ChipPill(
-                                label: switch (draft[section.key]) {
-                                  final DateFilter d when d.isCustom => d.label,
-                                  _ => 'Custom dates…',
-                                },
-                                icon: Icons.date_range_rounded,
-                                selected: switch (draft[section.key]) {
-                                  final DateFilter d => d.isCustom,
-                                  _ => false,
-                                },
-                                onTap: () async {
-                                  final now = DateTime.now();
-                                  final current = draft[section.key];
-                                  final picked = await showDateRangePicker(
-                                    context: sheetCtx,
-                                    firstDate: DateTime(2000),
-                                    lastDate: DateTime(now.year + 1, 12, 31),
-                                    initialDateRange: current is DateFilter
-                                        ? DateTimeRange(
-                                            start: current.from,
-                                            end: current.to,
-                                          )
-                                        : null,
-                                  );
-                                  if (picked != null) {
-                                    setSheet(
-                                      () => draft[section.key] =
-                                          DateFilter.custom(picked),
-                                    );
-                                  }
-                                },
-                              ),
                             ],
-                            for (final (value, label) in section.options)
-                              _ChipPill(
-                                label: label,
-                                selected: draft[section.key] == value,
-                                onTap: () => setSheet(
-                                  () => draft[section.key] =
-                                      draft[section.key] == value
-                                      ? null
-                                      : value,
-                                ),
-                              ),
-                          ],
-                        ),
+                          ),
                       ],
                   ],
                 ),
@@ -335,6 +350,81 @@ void showChipFilterSheet(
       ),
     ),
   );
+}
+
+/// A list section: "All" then one full-width row per option, the whole
+/// label (wrapping, never cut), a tick on the chosen one. Tapping the
+/// chosen one again goes back to All.
+class _OptionList extends StatelessWidget {
+  final List<(Object, String)> options;
+  final Object? value;
+  final ValueChanged<Object?> onChanged;
+  const _OptionList({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(Object? v, String label) {
+      final on = value == v;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Material(
+          color: on
+              ? AppColors.brand.withValues(alpha: 0.1)
+              : Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              color: on ? AppColors.brand : Theme.of(context).dividerColor,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => onChanged(on && v != null ? null : v),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    on
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                    color: on ? AppColors.brand : AppColors.textHint,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 13,
+                        height: 1.3,
+                        fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row(null, 'All'),
+        for (final (v, label) in options) row(v, label),
+      ],
+    );
+  }
 }
 
 class _ChipPill extends StatelessWidget {
