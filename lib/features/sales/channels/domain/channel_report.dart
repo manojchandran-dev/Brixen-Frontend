@@ -168,9 +168,13 @@ class UploadSuggestion {
   final String? month;
   final String title;
   final String reason;
+
+  /// How many orders / charges it's about (0 = not a count).
+  final int count;
   UploadSuggestion.fromJson(Map<String, dynamic> j)
     : kind = '${j['kind'] ?? ''}',
       month = j['month'] as String?,
+      count = _i(j['count']),
       title = '${j['title'] ?? ''}',
       reason = '${j['reason'] ?? ''}';
 }
@@ -211,6 +215,9 @@ class ProductRow {
   final int adOrders;
   final double saleValue;
   final double meeshoPays;
+
+  /// Its sizes and their orders, most ordered first.
+  final List<(String, int)> sizes;
   ProductRow.fromJson(Map<String, dynamic> j)
     : sku = j['sku'] as String?,
       name = '${j['product'] ?? j['sku'] ?? j['key'] ?? ''}',
@@ -222,7 +229,29 @@ class ProductRow {
       returned = _i(j['returned']),
       adOrders = _i(j['ad_orders']),
       saleValue = _d(j['sale_value']),
-      meeshoPays = _d(j['meesho_pays']);
+      meeshoPays = _d(j['meesho_pays']),
+      sizes = [
+        for (final s in _l(j['sizes'])) ('${s['size']}', _i(s['orders'])),
+      ];
+}
+
+/// One size in the report: its orders and how they ended.
+class SizeRow {
+  final String size;
+  final int orders;
+  final int delivered;
+  final int rto;
+  final int returned;
+  final int cancelled;
+  final double saleValue;
+  SizeRow.fromJson(Map<String, dynamic> j)
+    : size = '${j['size'] ?? ''}',
+      orders = _i(j['orders']),
+      delivered = _i(j['delivered']),
+      rto = _i(j['rto']),
+      returned = _i(j['returned']),
+      cancelled = _i(j['cancelled']),
+      saleValue = _d(j['sale_value']);
 }
 
 class OrderTypeRow {
@@ -270,6 +299,11 @@ class MeeshoReport {
   /// One row per product (SKU), most orders first.
   final List<ProductRow> products;
 
+  /// Which sizes sell, most ordered first; [sizesMissing] orders have no
+  /// size (they're only in payment files).
+  final List<SizeRow> sizes;
+  final int sizesMissing;
+
   MeeshoReport.fromJson(Map<String, dynamic> j)
     : empty = j['empty'] == true,
       adsShare = _m(j['summary'])['ads_share'] == null
@@ -300,6 +334,10 @@ class MeeshoReport {
       ],
       allOrders = [for (final o in _l(j['orders'])) ChannelOrder.fromJson(o)],
       products = [for (final p in _l(j['products'])) ProductRow.fromJson(p)],
+      sizes = [
+        for (final s in _l(_m(j['by_size'])['sizes'])) SizeRow.fromJson(s),
+      ],
+      sizesMissing = _i(_m(j['by_size'])['missing']),
       gst = j['gst'] is Map
           ? MeeshoGst.fromJson((j['gst'] as Map).cast<String, dynamic>())
           : null;

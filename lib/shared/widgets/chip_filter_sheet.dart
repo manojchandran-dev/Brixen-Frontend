@@ -227,8 +227,7 @@ void showChipFilterSheet(
                                 ),
                               _ChipPill(
                                 label: switch (draft[section.key]) {
-                                  final DateFilter d when d.isCustom =>
-                                    d.label,
+                                  final DateFilter d when d.isCustom => d.label,
                                   _ => 'Custom dates…',
                                 },
                                 icon: Icons.date_range_rounded,
@@ -379,12 +378,18 @@ class _ChipPill extends StatelessWidget {
               ),
               const SizedBox(width: 5),
             ],
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? Colors.white : AppColors.ink,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+            // A long label (a product name) ends in "…" instead of running
+            // past the sheet's edge.
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.white : AppColors.ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

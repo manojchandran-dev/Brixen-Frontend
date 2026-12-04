@@ -70,9 +70,6 @@ Future<void> showChannelUploadSheet(
         child: Consumer(
           builder: (_, sheetRef, _) {
             final last = sheetRef.watch(channelUploadsProvider(channel.id));
-            final next = sheetRef
-                .watch(channelSuggestionsProvider(channel.id))
-                .valueOrNull;
             // Scrolls on a short phone instead of overflowing.
             return SingleChildScrollView(
               child: Column(
@@ -135,10 +132,8 @@ Future<void> showChannelUploadSheet(
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.textHint, fontSize: 11.5),
                   ),
-                  if (next != null) ...[
-                    const SizedBox(height: 16),
-                    _SuggestionList(channel: channel, next: next),
-                  ],
+                  const SizedBox(height: 12),
+                  _SuggestPanel(channel: channel),
                   const SizedBox(height: 16),
                   Text(
                     'FILES YOU CAN UPLOAD',
@@ -166,195 +161,289 @@ Future<void> showChannelUploadSheet(
   );
 }
 
-/// "What to upload next" in the sheet: every suggestion with its reason, or
-/// "all caught up".
-class _SuggestionList extends StatelessWidget {
+/// "Suggest what to upload": a button; only when tapped does it check what's
+/// saved and list the missing files, grouped by file with their months.
+class _SuggestPanel extends ConsumerStatefulWidget {
   final SalesChannel channel;
-  final UploadSuggestions next;
-  const _SuggestionList({required this.channel, required this.next});
+  const _SuggestPanel({required this.channel});
+
+  @override
+  ConsumerState<_SuggestPanel> createState() => _SuggestPanelState();
+}
+
+class _SuggestPanelState extends ConsumerState<_SuggestPanel> {
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
-    if (next.items.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.positiveDeep.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(16),
+    if (!_open) {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(46),
+          foregroundColor: AppColors.brandDeep,
+          side: BorderSide(color: AppColors.brand.withValues(alpha: 0.5)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.verified_rounded,
-              color: AppColors.positiveDeep,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'All caught up: nothing is missing from your uploads.',
-                style: TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+        onPressed: () => setState(() => _open = true),
+        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+        label: const Text(
+          'Suggest what to upload',
+          style: TextStyle(fontWeight: FontWeight.w800),
         ),
       );
     }
-    final more = next.total - next.items.length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'WHAT TO UPLOAD NEXT',
-          style: TextStyle(
-            color: AppColors.textHint,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
+    final next = ref.watch(channelSuggestionsProvider(widget.channel.id));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: AppColors.brand.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.brand.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.auto_awesome_rounded,
+                size: 17,
+                color: AppColors.brandDeep,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'What to upload next',
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Hide',
+                onPressed: () => setState(() => _open = false),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: AppColors.textHint,
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 8),
-        for (final s in next.items) _SuggestionTile(channel: channel, s: s),
-        if (more > 0)
-          Text(
-            '+ $more more after these',
-            style: TextStyle(color: AppColors.textHint, fontSize: 11.5),
+          next.when(
+            loading: () => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Checking your uploads…',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            error: (_, _) => const SizedBox.shrink(),
+            data: (n) => n.items.isEmpty
+                ? Row(
+                    children: [
+                      Icon(
+                        Icons.verified_rounded,
+                        color: AppColors.positiveDeep,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'All caught up: nothing is missing from your uploads.',
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, g) in _groups(n.items).indexed)
+                        _SuggestGroup(
+                          channel: widget.channel,
+                          number: i + 1,
+                          items: g,
+                        ),
+                    ],
+                  ),
           ),
-      ],
+        ],
+      ),
     );
+  }
+
+  /// One group per file kind, in the server's order (most important first).
+  static List<List<UploadSuggestion>> _groups(List<UploadSuggestion> items) {
+    final byKind = <String, List<UploadSuggestion>>{};
+    for (final s in items) {
+      byKind.putIfAbsent(s.kind, () => []).add(s);
+    }
+    return byKind.values.toList();
   }
 }
 
-class _SuggestionTile extends StatelessWidget {
+/// One file to upload: a number, its name, why, its months as chips (with
+/// how many orders each) and where to get it.
+class _SuggestGroup extends StatelessWidget {
   final SalesChannel channel;
-  final UploadSuggestion s;
-  const _SuggestionTile({required this.channel, required this.s});
+  final int number;
+  final List<UploadSuggestion> items;
+  const _SuggestGroup({
+    required this.channel,
+    required this.number,
+    required this.items,
+  });
+
+  static final _monthFmt = DateFormat('MMM yyyy');
+
+  static String _why(String kind) => switch (kind) {
+    'orders' =>
+      'These months have orders only in payment files: size and customer '
+          'state are missing.',
+    'paid' => 'Payments here are due or missing: the Paid file confirms them.',
+    'ads' => 'Ad orders but no ad charges saved: ad spend looks too low.',
+    'gst' => 'Delivered orders with no GST rows.',
+    _ => '',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final color = _kindColor(s.kind);
-    final kind = _kindOf(channel, s.kind);
+    final first = items.first;
+    final kind = _kindOf(channel, first.kind);
+    final color = _kindColor(first.kind);
+    final months = [
+      for (final s in items)
+        if (s.month != null) s,
+    ];
+    final title = items.length == 1
+        ? first.title
+        : 'Upload the ${kind?.title ?? 'file'} for ${items.length} months';
+    final reason = items.length == 1 ? first.reason : _why(first.kind);
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border(left: BorderSide(color: color, width: 4)),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(kind?.icon ?? Icons.upload_file_rounded, color: color, size: 18),
-          const SizedBox(width: 8),
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: AppColors.accentGradient(color)),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              kind?.icon ?? Icons.upload_file_rounded,
+              color: Colors.white,
+              size: 16,
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  s.title,
+                  '$number. $title',
                   style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  s.reason,
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11.5,
-                    height: 1.35,
-                  ),
-                ),
-                if (kind != null) ...[
-                  const SizedBox(height: 3),
+                if (reason.isNotEmpty) ...[
+                  const SizedBox(height: 2),
                   Text(
-                    'Get it from: ${kind.howTo}',
+                    reason,
                     style: TextStyle(
-                      color: color,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                      height: 1.35,
                     ),
+                  ),
+                ],
+                if (items.length > 1 && months.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 5,
+                    children: [
+                      for (final s in months)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${_monthFmt.format(DateTime.parse('${s.month}-01'))}'
+                            '${s.count > 0 ? ' · ${s.count}' : ''}',
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (kind != null) ...[
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Icon(Icons.download_rounded, size: 13, color: color),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(
+                          kind.howTo,
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Above the order list: the first thing to upload and how many more; a tap
-/// opens the upload sheet (which lists them all). Nothing when all is there.
-class UploadSuggestionsBanner extends ConsumerWidget {
-  final SalesChannel channel;
-  final VoidCallback onTap;
-  const UploadSuggestionsBanner({
-    super.key,
-    required this.channel,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final next = ref.watch(channelSuggestionsProvider(channel.id)).valueOrNull;
-    if (next == null || next.items.isEmpty) return const SizedBox.shrink();
-    final first = next.items.first;
-    final color = _kindColor(first.kind);
-    final more = next.total - 1;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-      child: Material(
-        color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-            child: Row(
-              children: [
-                Icon(Icons.tips_and_updates_rounded, color: color, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        first.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        more > 0
-                            ? '+ $more more file${more == 1 ? '' : 's'} to upload · tap to see'
-                            : 'Tap to upload',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: color),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

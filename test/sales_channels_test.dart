@@ -85,9 +85,13 @@ class _FakeChannels extends ChannelDatasource {
   UploadSuggestions next;
   _FakeChannels(this.rows, {this.next = UploadSuggestions.none}) : super(Dio());
 
+  int suggestionCalls = 0;
+
   @override
-  Future<UploadSuggestions> suggestions(String channel, String today) async =>
-      next;
+  Future<UploadSuggestions> suggestions(String channel, String today) async {
+    suggestionCalls++;
+    return next;
+  }
 
   @override
   Future<ChannelOrdersPage> orders(
@@ -105,6 +109,7 @@ class _FakeChannels extends ChannelDatasource {
                 has(o['state'])) &&
             (q['status'] == null || o['status'] == q['status']) &&
             (q['payment'] == null || o['payment'] == q['payment']) &&
+            (q['product'] == null || o['product'] == q['product']) &&
             (q['type'] != 'ad' || o['is_ad'] == true) &&
             (q['type'] != 'normal' || o['is_ad'] != true))
           o,
@@ -126,6 +131,14 @@ class _FakeChannels extends ChannelDatasource {
       'counts': {'all': filtered.length, 'today': 0, 'week': 0, 'month': 0},
       'statuses': {for (final o in rows) o['status']}.toList(),
       'payments': {for (final o in rows) o['payment']}.toList(),
+      'products': [
+        for (final name in {for (final o in rows) o['product']})
+          {
+            'key': name,
+            'product': name,
+            'orders': rows.where((o) => o['product'] == name).length,
+          },
+      ],
       'orders': page,
     });
   }
@@ -425,7 +438,7 @@ void main() {
     // First request: 10 from the start, newest (25 Nov) first.
     expect(channels.calls.single['offset'], '0');
     expect(channels.calls.single['limit'], '10');
-    expect(find.text('Order 25'), findsOneWidget);
+    expect(find.widgetWithText(MeeshoOrderTile, 'Order 25'), findsOneWidget);
     expect(find.text('All orders'), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -435,7 +448,7 @@ void main() {
     );
     // Then 10 more, and the last 5.
     expect([for (final c in channels.calls) c['offset']], ['0', '10', '20']);
-    expect(find.text('Order 1'), findsOneWidget);
+    expect(find.widgetWithText(MeeshoOrderTile, 'Order 1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -538,61 +551,102 @@ void main() {
   });
 
   testWidgets(
-    'What to upload next: banner on the list, all of it in the sheet',
+    'Suggest what to upload: only on tap, grouped by file with month chips',
     (tester) async {
       _phone(tester);
-      final next = UploadSuggestions.fromJson({
-        'items': [
-          {
-            'kind': 'orders',
-            'month': '2026-05',
-            'title': 'Upload the Orders file for May 2026',
-            'reason':
-                '15 orders from this month are only in payment files, so size '
-                'and customer state are missing.',
-          },
-          {
-            'kind': 'gst',
-            'month': '2026-11',
-            'title': 'Upload the GST report for November 2026',
-            'reason': '12 delivered orders this month, but no GST rows saved.',
-          },
-        ],
-        'total': 3,
-      });
-      await tester.pumpWidget(
-        _app('meesho', channels: _FakeChannels(_orderRows, next: next)),
+      UploadSuggestion s(String kind, String month, int count, String title) =>
+          UploadSuggestion.fromJson({
+            'kind': kind,
+            'month': month,
+            'count': count,
+            'title': title,
+            'reason': 'Because.',
+          });
+      final channels = _FakeChannels(
+        _orderRows,
+        next: UploadSuggestions([
+          s('orders', '2026-05', 15, 'Upload the Orders file for May 2026'),
+          s('orders', '2026-06', 2, 'Upload the Orders file for June 2026'),
+          s('gst', '2026-11', 12, 'Upload the GST report for November 2026'),
+        ], 3),
       );
+      await tester.pumpWidget(_app('meesho', channels: channels));
       await tester.pumpAndSettle();
-      expect(find.text('Upload the Orders file for May 2026'), findsOneWidget);
-      expect(
-        find.text('+ 2 more files to upload · tap to see'),
-        findsOneWidget,
-      );
+      // Nothing on the order list.
+      expect(find.textContaining('Upload the Orders file'), findsNothing);
 
-      await tester.tap(find.text('Upload the Orders file for May 2026'));
+      await tester.tap(find.byIcon(Icons.add_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('WHAT TO UPLOAD NEXT'), findsOneWidget);
+      // Not checked until asked.
+      expect(channels.suggestionCalls, 0);
+      expect(find.text('What to upload next'), findsNothing);
+      await tester.tap(find.text('Suggest what to upload'));
+      await tester.pumpAndSettle();
+      expect(channels.suggestionCalls, 1);
+      expect(find.text('What to upload next'), findsOneWidget);
+      // Orders for two months: one item, a chip per month with its orders.
+      expect(find.text('1. Upload the Orders for 2 months'), findsOneWidget);
+      expect(find.text('May 2026 · 15'), findsOneWidget);
+      expect(find.text('Jun 2026 · 2'), findsOneWidget);
+      // One month: its own title and reason.
       expect(
-        find.text('Upload the GST report for November 2026'),
+        find.text('2. Upload the GST report for November 2026'),
         findsOneWidget,
       );
-      expect(find.textContaining('Get it from: Orders →'), findsOneWidget);
-      expect(find.text('+ 1 more after these'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('Nothing missing: no banner, "all caught up" in the sheet', (
-    tester,
-  ) async {
+  testWidgets('Nothing missing: "all caught up" once asked', (tester) async {
     _phone(tester);
     await tester.pumpWidget(_app('meesho'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.tips_and_updates_rounded), findsNothing);
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
+    expect(find.textContaining('All caught up'), findsNothing);
+    await tester.tap(find.text('Suggest what to upload'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('All caught up'), findsOneWidget);
+  });
+
+  testWidgets('Product chips on the order list filter by product', (
+    tester,
+  ) async {
+    _phone(tester);
+    final channels = _FakeChannels(_orderRows);
+    await tester.pumpWidget(_app('meesho', channels: channels));
+    await tester.pumpAndSettle();
+    expect(find.text('All products · 2'), findsOneWidget);
+    // The chip row scrolls sideways (the test font makes chips wide).
+    final row = find.byWidgetPredicate(
+      (w) => w is ListView && w.scrollDirection == Axis.horizontal,
+    );
+    final chip = find.descendant(
+      of: row,
+      matching: find.text('Girls Cotton Frock'),
+    );
+    await tester.drag(row, const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(channels.calls.last['product'], 'Girls Cotton Frock');
+    expect(
+      find.widgetWithText(MeeshoOrderTile, 'Girls Cotton Frock'),
+      findsWidgets,
+    );
+    expect(
+      find.widgetWithText(
+        MeeshoOrderTile,
+        'Kids Unisex Printed Daily Wear Shorts',
+      ),
+      findsNothing,
+    );
+    // Tapping it again shows all.
+    await tester.drag(row, const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(channels.calls.last['product'], isNull);
   });
 
   testWidgets('Empty Meesho report asks for the orders file', (tester) async {

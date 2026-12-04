@@ -104,6 +104,10 @@ class MeeshoReportView extends StatelessWidget {
           child: _StackedDays(r.ordersByDate),
         ),
         if (r.products.isNotEmpty) ...[gap, _ProductsCard(r.products)],
+        if (r.sizes.isNotEmpty) ...[
+          gap,
+          _SizesCard(r.sizes, missing: r.sizesMissing),
+        ],
         gap,
         _RtoCard(r),
         gap,
@@ -755,6 +759,221 @@ class _ProductTile extends StatelessWidget {
               money('Sale value', rupeesPaise(p.saleValue)),
               money('Meesho pays', rupeesPaise(p.meeshoPays)),
             ],
+          ),
+          if (p.sizes.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'TOP SIZES',
+              style: TextStyle(
+                color: AppColors.textHint,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.6,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (i, s) in p.sizes.take(4).indexed)
+                  meeshoPill(
+                    '${i == 0 ? '★ ' : ''}${s.$1} · ${s.$2}',
+                    i == 0 ? AppColors.positiveDeep : AppColors.brand,
+                  ),
+                if (p.sizes.length > 4)
+                  meeshoPill(
+                    '+${p.sizes.length - 4} more',
+                    AppColors.accentSlate,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Which sizes sell most: the best seller on top, then one bar per size
+/// (its length by orders, split by how they ended).
+class _SizesCard extends StatelessWidget {
+  final List<SizeRow> sizes;
+  final int missing;
+  const _SizesCard(this.sizes, {required this.missing});
+
+  @override
+  Widget build(BuildContext context) {
+    final best = sizes.first;
+    final max = best.orders == 0 ? 1 : best.orders;
+    final total = sizes.fold<int>(0, (a, s) => a + s.orders);
+    return ReportCard(
+      title: 'Sizes',
+      caption: 'Which sizes sell most',
+      allTime: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: AppColors.accentGradient(AppColors.positiveDeep),
+              ),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.emoji_events_rounded,
+                  color: Colors.white,
+                  size: 26,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Best-selling size',
+                        style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                      ),
+                      Text(
+                        best.size,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${best.orders} of $total\norders',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final s in sizes) _SizeBar(s, max),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final l in const ['Delivered', 'RTO', 'Returned', 'Other'])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: _SizeBar.color(l),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      l,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          if (missing > 0) ...[
+            const SizedBox(height: 8),
+            ReportNote(
+              '$missing order${missing == 1 ? ' has' : 's have'} no size: '
+              "they're only in payment files. Upload the Orders file for "
+              'their months to count them.',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SizeBar extends StatelessWidget {
+  final SizeRow s;
+  final int max;
+  const _SizeBar(this.s, this.max);
+
+  static Color color(String part) => part == 'Other'
+      ? AppColors.accentSlate.withValues(alpha: 0.5)
+      : meeshoStatusColor(part);
+
+  @override
+  Widget build(BuildContext context) {
+    final other = s.orders - s.delivered - s.rto - s.returned;
+    final parts = [
+      ('Delivered', s.delivered),
+      ('RTO', s.rto),
+      ('Returned', s.returned),
+      ('Other', other),
+    ].where((e) => e.$2 > 0).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 92,
+            child: Text(
+              s.size,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) => Align(
+                alignment: Alignment.centerLeft,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: SizedBox(
+                    width: c.maxWidth * s.orders / max,
+                    height: 14,
+                    child: Row(
+                      children: [
+                        for (final e in parts)
+                          Expanded(
+                            flex: e.$2,
+                            child: Container(color: color(e.$1)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 30,
+            child: Text(
+              '${s.orders}',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ],
       ),

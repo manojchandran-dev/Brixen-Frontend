@@ -14,8 +14,6 @@ import '../../../../shared/widgets/error_state.dart';
 import '../../../../shared/widgets/skeleton.dart';
 import '../data/channel_datasource.dart';
 import '../domain/channel_report.dart';
-import '../domain/sales_channel.dart';
-import 'channel_upload_sheet.dart';
 import 'meesho_report_view.dart';
 import 'meesho_style.dart';
 
@@ -705,12 +703,6 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
     final status = _filters['status'] as String?;
     return Column(
       children: [
-        // What's missing from the uploads (which file, which month).
-        if (widget.onUpload != null)
-          UploadSuggestionsBanner(
-            channel: SalesChannel.meesho,
-            onTap: widget.onUpload!,
-          ),
         _PeriodTabs(
           value: _period,
           tabs: [
@@ -741,6 +733,16 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
           onFilter: _openFilter,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         ),
+        // One chip per product (with its orders): tap to see only its orders.
+        if ((last?.products.length ?? 0) > 1)
+          _ProductChips(
+            products: last!.products,
+            selected: _filters['product'] as String?,
+            onChanged: (key) {
+              _filters = {..._filters, 'product': key};
+              _reload();
+            },
+          ),
         if (last != null)
           ListCountBar(label: '${status ?? 'All'} orders', count: last.total),
         Expanded(child: _list()),
@@ -812,6 +814,103 @@ class _MeeshoOrdersViewState extends ConsumerState<MeeshoOrdersView> {
                 );
               },
             ),
+    );
+  }
+}
+
+/// "All products" then one chip per product with its orders, in a row that
+/// scrolls sideways; the selected one is filled. [onChanged] gets the
+/// product's key, or null for all.
+class _ProductChips extends StatelessWidget {
+  final List<ProductOption> products;
+  final String? selected;
+  final ValueChanged<String?> onChanged;
+  const _ProductChips({
+    required this.products,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  static String _short(String name) =>
+      name.length > 26 ? '${name.substring(0, 24).trimRight()}…' : name;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = products.fold<int>(0, (a, p) => a + p.orders);
+    Widget chip(String? key, String label, int count) {
+      final on = selected == key;
+      return Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Material(
+          color: on ? AppColors.brandDeep : AppColors.surface,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: on ? AppColors.brandDeep : AppColors.border,
+            ),
+          ),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => onChanged(on ? null : key),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (key != null) ...[
+                    Icon(
+                      Icons.checkroom_rounded,
+                      size: 14,
+                      color: on ? Colors.white : AppColors.brand,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: on ? Colors.white : AppColors.ink,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: on
+                          ? Colors.white.withValues(alpha: 0.22)
+                          : AppColors.brand.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: TextStyle(
+                        color: on ? Colors.white : AppColors.brandDeep,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 2, 10, 6),
+        children: [
+          chip(null, 'All products · ${products.length}', total),
+          for (final p in products) chip(p.key, _short(p.name), p.orders),
+        ],
+      ),
     );
   }
 }
