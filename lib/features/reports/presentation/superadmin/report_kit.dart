@@ -188,6 +188,10 @@ class ReportStat {
 
   /// The exact rupee amount behind a compact [value]; tap shows it.
   final double? amount;
+
+  /// Tap: e.g. a sheet with how the number is worked out (instead of the
+  /// exact amount). Shows an ⓘ on the tile.
+  final VoidCallback? onTap;
   const ReportStat(
     this.icon,
     this.label,
@@ -195,6 +199,7 @@ class ReportStat {
     this.color, {
     this.allTime = false,
     this.amount,
+    this.onTap,
   });
 }
 
@@ -341,94 +346,105 @@ class _StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = stat.color;
-    return ExactAmount(
-      amount: stat.amount,
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: AppColors.accentGradient(c),
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: AppColors.shadows([
-            BoxShadow(
-              color: Color.lerp(c, Colors.black, 0.3)!.withValues(alpha: 0.3),
-              blurRadius: 16,
-              offset: const Offset(0, 8),
-            ),
-          ]),
+    final tile = Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: AppColors.accentGradient(c),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            children: [
-              // Large faded icon in the corner for depth.
-              Positioned(
-                right: -10,
-                bottom: -14,
-                child: Icon(
-                  stat.icon,
-                  size: 72,
-                  color: Colors.white.withValues(alpha: 0.12),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(stat.icon, color: Colors.white, size: 17),
-                        ),
-                        const SizedBox(width: 6),
-                        const Spacer(),
-                        Flexible(
-                          flex: 6,
-                          child: ReportScopeTag(
-                            allTime: stat.allTime,
-                            onColor: c,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      stat.value,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      stat.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.88),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.shadows([
+          BoxShadow(
+            color: Color.lerp(c, Colors.black, 0.3)!.withValues(alpha: 0.3),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
           ),
+        ]),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            // Large faded icon in the corner for depth.
+            Positioned(
+              right: -10,
+              bottom: -14,
+              child: Icon(
+                stat.icon,
+                size: 72,
+                color: Colors.white.withValues(alpha: 0.12),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(stat.icon, color: Colors.white, size: 17),
+                      ),
+                      const SizedBox(width: 6),
+                      if (stat.onTap != null)
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 16,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      const Spacer(),
+                      Flexible(
+                        flex: 6,
+                        child: ReportScopeTag(
+                          allTime: stat.allTime,
+                          onColor: c,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    stat.value,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    stat.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.88),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
+    if (stat.onTap != null) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: stat.onTap,
+        child: tile,
+      );
+    }
+    return ExactAmount(amount: stat.amount, child: tile);
   }
 }
 

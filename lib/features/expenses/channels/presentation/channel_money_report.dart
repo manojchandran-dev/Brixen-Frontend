@@ -10,6 +10,7 @@ import '../../../reports/presentation/superadmin/superadmin_reports_data.dart';
 import '../../../sales/channels/domain/sales_channel.dart';
 import '../data/channel_expense_datasource.dart';
 import '../domain/channel_expenses.dart';
+import 'channel_money_sheets.dart';
 import 'product_costs_sheet.dart';
 
 /// A sales channel's expenses or profit, for Reports → Expenses and
@@ -113,27 +114,28 @@ class _ChannelMoneyReportState extends ConsumerState<ChannelMoneyReport> {
                 'Net sales · ${d.deliveredOrders} delivered',
                 rupees(d.payout),
                 AppColors.brand,
-                amount: d.payout,
+                onTap: () => showNetSalesSheet(context, d, channel),
               ),
               ReportStat(
                 Icons.receipt_long_rounded,
                 'Total costs',
                 rupees(costs),
                 AppColors.brandDeep,
-                amount: costs,
+                onTap: () => showTotalCostsSheet(context, d, channel),
               ),
               ReportStat(
                 gain ? Icons.savings_rounded : Icons.trending_down_rounded,
                 '${gain ? 'Net profit' : 'Net loss'}$share',
                 rupees(d.profit),
                 gain ? AppColors.positiveDeep : AppColors.brandBlack,
-                amount: d.profit,
+                onTap: () => showNetProfitSheet(context, d, channel),
               ),
               ReportStat(
                 Icons.keyboard_return_rounded,
                 'RTO / returns',
                 '${d.returnedOrders}',
                 AppColors.brandBlack,
+                onTap: () => showReturnsSheet(context, d, channel),
               ),
             ]),
             ...notes,
@@ -150,41 +152,42 @@ class _ChannelMoneyReportState extends ConsumerState<ChannelMoneyReport> {
               'Total expenses',
               rupees(d.total),
               AppColors.brand,
-              amount: d.total,
+              onTap: () => showTotalExpensesSheet(context, d, channel),
             ),
             ReportStat(
               Icons.checkroom_rounded,
               'Product costs',
               rupees(d.productCost),
               AppColors.positive,
-              amount: d.productCost,
+              onTap: () => showProductCostsDetail(context, d, channel),
             ),
             ReportStat(
               Icons.storefront_rounded,
               '${channel.label} charges',
               rupees(d.charges),
               AppColors.brandDeep,
-              amount: d.charges,
+              onTap: () => showChargesSheet(context, d, channel),
             ),
             ReportStat(
               Icons.campaign_rounded,
               'Ads',
               rupees(d.ads),
               AppColors.brandLight,
-              amount: d.ads,
+              onTap: () => showAdsSheet(context, d, channel),
             ),
             ReportStat(
               Icons.inventory_2_rounded,
               'Orders · ${d.returnedOrders} RTO / returns',
               '${d.orders}',
               AppColors.positiveDeep,
+              onTap: () => showOrdersSheet(context, d),
             ),
             ReportStat(
               Icons.functions_rounded,
               'Expenses per order',
               rupees(d.orders > 0 ? d.total / d.orders : 0),
               AppColors.brandBlack,
-              amount: d.orders > 0 ? d.total / d.orders : 0,
+              onTap: () => showPerOrderSheet(context, d),
             ),
           ]),
           ...notes,
@@ -293,63 +296,80 @@ class _Breakdown extends StatelessWidget {
       child: Column(
         children: [
           for (var i = 0; i < d.breakdown.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          d.breakdown[i].kind == 'charges'
-                              ? '${channel.label} charges'
-                              : d.breakdown[i].name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => switch (d.breakdown[i].kind) {
+                'charges' => showChargesSheet(context, d, channel),
+                'ads' => showAdsSheet(context, d, channel),
+                _ => showCostItemSheet(context, d.breakdown[i]),
+              },
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 10, top: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            d.breakdown[i].kind == 'charges'
+                                ? '${channel.label} charges'
+                                : d.breakdown[i].name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.ink,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          rupeesExact(d.breakdown[i].amount),
                           style: TextStyle(
                             color: AppColors.ink,
                             fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w900,
                           ),
                         ),
-                      ),
-                      Text(
-                        rupeesExact(d.breakdown[i].amount),
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 44,
-                        child: Text(
-                          total > 0
-                              ? '${(d.breakdown[i].amount / total * 100).round()}%'
-                              : '',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: AppColors.textHint,
-                            fontSize: 11.5,
+                        SizedBox(
+                          width: 44,
+                          child: Text(
+                            total > 0
+                                ? '${(d.breakdown[i].amount / total * 100).round()}%'
+                                : '',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: AppColors.textHint,
+                              fontSize: 11.5,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: top > 0 ? d.breakdown[i].amount / top : 0,
-                      minHeight: 8,
-                      backgroundColor: AppColors.surfaceElevated,
-                      color: _sliceColor(d.breakdown[i], i),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.textHint,
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: top > 0 ? d.breakdown[i].amount / top : 0,
+                        minHeight: 8,
+                        backgroundColor: AppColors.surfaceElevated,
+                        color: _sliceColor(d.breakdown[i], i),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+          Text(
+            'Tap a row to see how it adds up.',
+            style: TextStyle(color: AppColors.textHint, fontSize: 11.5),
+          ),
         ],
       ),
     );

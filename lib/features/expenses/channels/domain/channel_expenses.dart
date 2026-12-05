@@ -211,7 +211,46 @@ class ExpenseSlice {
   final String name;
   final String kind;
   final double amount;
-  const ExpenseSlice(this.name, this.kind, this.amount);
+
+  /// For a cost name: the products it came from.
+  final List<SliceProduct> products;
+  const ExpenseSlice(
+    this.name,
+    this.kind,
+    this.amount, {
+    this.products = const [],
+  });
+}
+
+/// One product's part of a cost (e.g. "Printing"): the cost of one piece,
+/// pieces sold, pieces RTO / returned (when the cost is lost on a return)
+/// and the total.
+class SliceProduct {
+  final String key;
+  final String product;
+  final double each;
+  final int soldPieces;
+  final int returnedPieces;
+  final double amount;
+  const SliceProduct({
+    required this.key,
+    required this.product,
+    required this.each,
+    required this.soldPieces,
+    required this.returnedPieces,
+    required this.amount,
+  });
+
+  int get pieces => soldPieces + returnedPieces;
+
+  factory SliceProduct.fromJson(Map<String, dynamic> j) => SliceProduct(
+    key: '${j['key']}',
+    product: '${j['product']}',
+    each: _d(j['each']),
+    soldPieces: _i(j['sold_pieces']),
+    returnedPieces: _i(j['returned_pieces']),
+    amount: _d(j['amount']),
+  );
 }
 
 class ChannelExpenses {
@@ -243,6 +282,12 @@ class ChannelExpenses {
 
   /// Orders delivered (sold orders less those still shipping).
   final int deliveredOrders;
+  final int shippedOrders;
+  final int rtoOrders;
+  final int cancelledOrders;
+
+  /// Sales of the orders whose payment is in (their charges are known).
+  final double salesPaid;
   final double returnedValue;
   final List<ExpenseSlice> breakdown;
   final List<ExpenseMonth> months;
@@ -270,6 +315,10 @@ class ChannelExpenses {
     this.returnedOrders = 0,
     this.soldOrders = 0,
     this.deliveredOrders = 0,
+    this.shippedOrders = 0,
+    this.rtoOrders = 0,
+    this.cancelledOrders = 0,
+    this.salesPaid = 0,
     this.returnedValue = 0,
     this.breakdown = const [],
     this.months = const [],
@@ -301,10 +350,21 @@ class ChannelExpenses {
       deliveredOrders: s['delivered_orders'] == null
           ? _i(s['sold_orders'])
           : _i(s['delivered_orders']),
+      shippedOrders: _i(s['shipped_orders']),
+      rtoOrders: _i(s['rto_orders']),
+      cancelledOrders: _i(s['cancelled_orders']),
+      salesPaid: _d(s['sales_paid']),
       returnedValue: _d(s['returned_value']),
       breakdown: [
         for (final b in _list(j['breakdown']))
-          ExpenseSlice('${b['name']}', '${b['kind']}', _d(b['amount'])),
+          ExpenseSlice(
+            '${b['name']}',
+            '${b['kind']}',
+            _d(b['amount']),
+            products: [
+              for (final p in _list(b['products'])) SliceProduct.fromJson(p),
+            ],
+          ),
       ],
       months: [for (final m in _list(j['by_month'])) ExpenseMonth.fromJson(m)],
       products: [

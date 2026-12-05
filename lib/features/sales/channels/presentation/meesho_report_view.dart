@@ -5,6 +5,7 @@ import '../../../../core/utils/money.dart';
 import '../../../../shared/widgets/pill_segmented_control.dart';
 import '../../../reports/presentation/superadmin/report_kit.dart';
 import '../domain/channel_report.dart';
+import 'meesho_report_sheets.dart';
 import 'meesho_style.dart';
 
 /// The Meesho report: a one-line summary, money KPIs, bank payments by date,
@@ -31,36 +32,42 @@ class MeeshoReportView extends StatelessWidget {
             '💰 Order money',
             rupeesPaise(r.orderMoney),
             AppColors.brand,
+            onTap: () => showOrderMoneySheet(context, r),
           ),
           ReportStat(
             Icons.account_balance_rounded,
             '✅ Received in bank',
             rupeesPaise(r.received),
             AppColors.positiveDeep,
+            onTap: () => showReceivedSheet(context, r),
           ),
           ReportStat(
             Icons.schedule_rounded,
             '⏳ Payment dated',
             rupeesPaise(r.comingSoon),
             AppColors.brandDeep,
+            onTap: () => showDatedSheet(context, r),
           ),
           ReportStat(
             Icons.local_shipping_rounded,
             '🚚 After delivery',
             rupeesPaise(r.afterDelivery),
             AppColors.accentTeal,
+            onTap: () => showAfterDeliverySheet(context, r),
           ),
           ReportStat(
             Icons.inventory_2_rounded,
             '📦 Orders',
             '${r.orders}',
             AppColors.brandDeep,
+            onTap: () => showOrderCountSheet(context, r),
           ),
           ReportStat(
             Icons.check_circle_rounded,
             '🎉 Delivered',
             '${r.delivered}',
             AppColors.positiveDeep,
+            onTap: () => showDeliveredSheet(context, r),
           ),
         ]),
         gap,

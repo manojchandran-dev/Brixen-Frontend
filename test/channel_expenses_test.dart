@@ -27,7 +27,21 @@ final _expenses = {
     'returned_orders': 1,
   },
   'breakdown': [
-    {'name': 'T-shirt', 'kind': 'product', 'amount': 100},
+    {
+      'name': 'T-shirt',
+      'kind': 'product',
+      'amount': 100,
+      'products': [
+        {
+          'key': 'SKU1',
+          'product': 'Kids tee',
+          'each': 100,
+          'sold_pieces': 1,
+          'returned_pieces': 0,
+          'amount': 100,
+        },
+      ],
+    },
     {'name': 'Packing', 'kind': 'product', 'amount': 10},
     {'name': 'Channel charges', 'kind': 'charges', 'amount': 150},
     {'name': 'Ads', 'kind': 'ads', 'amount': 75},
@@ -235,6 +249,24 @@ void main() {
     expect(find.text('₹345'), findsOneWidget);
     expect(find.text('Set costs for 1 product'), findsOneWidget);
     expect(find.text('Where the money goes'), findsOneWidget);
+    // Tap a tile: a sheet with how it adds up.
+    await tester.tap(find.text('Total expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text("HOW IT'S WORKED OUT"), findsOneWidget);
+    expect(find.text('₹345.00'), findsWidgets);
+    expect(find.text('Meesho charges'), findsWidgets);
+    await tester.tapAt(const Offset(10, 10)); // close
+    await tester.pumpAndSettle();
+    // Tap a cost row: each product, pieces × cost.
+    await tester.ensureVisible(find.text('T-shirt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('T-shirt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kids tee'), findsWidgets);
+    expect(find.text('1 piece × ₹100.00'), findsOneWidget);
+    expect(find.text('1 × ₹100.00'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     // Numbers only: the server is asked for no order list.
     expect(fake.queries.last['limit'], '0');
 
@@ -281,6 +313,14 @@ void main() {
     expect(find.text('₹255'), findsOneWidget);
     expect(find.text('RTO / returns'), findsWidgets); // tile + statement
     expect(find.text('= In hand after ads'), findsNothing);
+    // Net sales: sale price − Meesho charges.
+    await tester.tap(find.text('Net sales · 2 delivered'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sale price'), findsOneWidget);
+    expect(find.text('₹600.00'), findsOneWidget);
+    expect(find.text('₹450.00'), findsWidgets);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     // The statement: sales, product costs, Meesho's charges, ads.
     final list0 = find
         .byWidgetPredicate(

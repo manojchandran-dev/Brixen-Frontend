@@ -504,6 +504,19 @@ void main() {
     expect(find.text('₹1,183.10'), findsNWidgets(2));
     expect(find.text('₹357.05'), findsNWidgets(2));
     expect(find.text('Kept by Meesho for ads'), findsOneWidget);
+    // Tap Order money: where it is, adding up.
+    await tester.tap(find.text('💰 Order money'));
+    await tester.pumpAndSettle();
+    expect(find.text('WHERE IT IS'), findsOneWidget);
+    expect(find.text('Kept by Meesho for ads'), findsNWidgets(2));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    // Tap Received: each payment day.
+    await tester.tap(find.text('✅ Received in bank'));
+    await tester.pumpAndSettle();
+    expect(find.text('EACH PAYMENT'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     expect(find.text('Where your money is'), findsOneWidget);
     expect(find.textContaining('You get'), findsNothing);
     await tester.scrollUntilVisible(
